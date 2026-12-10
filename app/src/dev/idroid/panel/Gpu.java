@@ -54,6 +54,19 @@ final class Gpu {
         return Math.max(0, Math.min(PROFILE_LABELS.length - 1,
                 c.getSharedPreferences("gpu-stability", 0).getInt("profile", 0)));
     }
+    static final String[] WEB_LABELS = {
+        "Normal GPU rendering",
+        "Video compatibility (no GPU for videocodecd)",
+        "WebKit compatibility (no GPU for WebKit.GPU)",
+        "Combined compatibility (experimental)"
+    };
+    static int webMode(Context c) {
+        return Math.max(0, Math.min(WEB_LABELS.length - 1,
+                c.getSharedPreferences("gpu-stability", 0).getInt("web-mode", 1)));
+    }
+    static void setWebMode(Context c, int mode) {
+        c.getSharedPreferences("gpu-stability", 0).edit().putInt("web-mode", mode).apply();
+    }
     static boolean tracing(Context c) {
         return c.getSharedPreferences("gpu-stability", 0).getBoolean("trace", false);
     }
@@ -69,6 +82,7 @@ final class Gpu {
     static String report(Context c) {
         List<String> selected = Kernel.lines(new File(Kernel.home(c), DRIVER));
         return "Requested profile: " + PROFILE_LABELS[profile(c)] + "\n"
+                + "Web and video mode (next boot): " + WEB_LABELS[webMode(c)] + "\n"
                 + "Compute blur workaround: " + (profile(c) != 5) + "\n"
                 + "Backdrop compute workaround: " + (profile(c) != 6) + "\n"
                 + "Last successful driver: " + (selected.isEmpty() ? "unknown" : selected.get(0)) + "\n"
@@ -338,6 +352,12 @@ final class Gpu {
                 "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",
                 "--guest-env", "RB_DISABLE_GPU=1");
+        // Isolate only the failing executable. This requests software/no-device
+        // paths where iOS provides them; it does not implement a missing codec.
+        int web = webMode(c);
+        if (web == 1 || web == 3) Collections.addAll(o, "--gpu-not", "videocodecd");
+        if (web == 2 || web == 3) Collections.addAll(o, "--gpu-not", "com.apple.WebKit.GPU");
+        android.util.Log.i(TAG, "Web/video boot mode: " + WEB_LABELS[web]);
         // Separate A/B tests: remove only one upstream workaround at a time.
         // Stable and baseline retain both workarounds.
         if (profile(c) != 5) Collections.addAll(o, "--guest-env", "CA_DISABLE_COMPUTE_BLUR=1");
