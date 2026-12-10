@@ -30,7 +30,7 @@ final class LogShare {
     private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
     private static final int CRASH_REPORTS = 30;
     private static final String[] LOGS = {"ikernel.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
-    private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args"};
+    private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args", "gpu-driver"};
     private static final String[] CRASH_DIRS = {
         "root/private/var/mobile/Library/Logs/CrashReporter", "root/private/var/root/Library/Logs/CrashReporter",
     };
@@ -100,7 +100,7 @@ final class LogShare {
             r.seek(from);
             if (from > 0) while (r.getFilePointer() < len && r.read() != '\n') { }  // from a line's start
             byte[] buf = new byte[64 << 10];
-            for (int n; (n = r.read(buf)) > 0; ) out.write(buf, 0, n);
+            for (int n; r.getFilePointer() < len && (n = r.read(buf, 0, (int) Math.min(buf.length, len - r.getFilePointer()))) > 0; ) out.write(buf, 0, n);
             out.closeEntry();
         } catch (IOException e) {
             out.closeEntry();  // (one unreadable file does not spoil the rest)
