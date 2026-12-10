@@ -127,10 +127,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
-        DisplayLink.surface(this, null);
         synchronized (lock) {
             surfaceReady = false;
         }
+        DisplayLink.surface(this, null);
     }
 
     /** The panel's rectangle: as large as fits, in the middle. */
@@ -166,7 +166,13 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         float alpha;
         synchronized (lock) {
             if (!surfaceReady) return;
-            Canvas c = getHolder().lockHardwareCanvas();
+            if (!getHolder().getSurface().isValid()) return;
+            Canvas c;
+            try { c = getHolder().lockHardwareCanvas(); }
+            catch (IllegalStateException | IllegalArgumentException e) {
+                android.util.Log.w("VulkanBridge", "Surface changed before drawing", e);
+                return;
+            }
             if (c == null) return;
             try {
                 c.drawColor(Color.BLACK);
@@ -180,7 +186,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 if (splashStart != 0) drawSplash(c, splashTime(now), frame != null ? 1 - shown : 1);
                 c.restore();
             } finally {
-                getHolder().unlockCanvasAndPost(c);
+                try { getHolder().unlockCanvasAndPost(c); }
+                catch (IllegalStateException | IllegalArgumentException e) {
+                    android.util.Log.w("VulkanBridge", "Surface changed while posting", e);
+                }
             }
             alpha = shown(SystemClock.uptimeMillis());
         }
