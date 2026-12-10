@@ -166,7 +166,7 @@ public final class SettingsActivity extends Activity {
     private void chooseGpuTracing() {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Advanced GPU tracing")
-            .setMessage("Records command buffer timings on the next iOS boot. May slow rendering. Turn off after collecting logs.")
+            .setMessage("Records command buffer timings on the next iOS boot. Heap placement diagnostics remain available even when tracing is off. May slow rendering. Turn off after collecting logs.")
             .setPositiveButton(Gpu.tracing(this) ? "Turn off" : "Turn on", (d, w) -> {
                 Gpu.setTracing(this, !Gpu.tracing(this));
                 render();
