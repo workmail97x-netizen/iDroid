@@ -39,6 +39,44 @@ final class Gpu {
 
     private Gpu() { }
 
+    // Stability profiles are applied only at the next iOS boot. Keep a working
+    // driver as fallback; never relax Vulkan's resource alignment requirements.
+    static final String[] PROFILE_LABELS = {
+        "Stable (Turnip first, 60 Hz)",
+        "Qualcomm (system first, 60 Hz)",
+        "Safe surfaces (Turnip first, copied, 60 Hz)",
+        "Performance (automatic, maximum refresh)"
+    };
+    static int profile(Context c) {
+        return Math.max(0, Math.min(PROFILE_LABELS.length - 1,
+                c.getSharedPreferences("gpu-stability", 0).getInt("profile", 0)));
+    }
+    static boolean tracing(Context c) {
+        return c.getSharedPreferences("gpu-stability", 0).getBoolean("trace", false);
+    }
+    static int refresh(Context c, int requested) {
+        return profile(c) == 3 ? requested : Math.min(60, requested);
+    }
+    static void setProfile(Context c, int value) {
+        c.getSharedPreferences("gpu-stability", 0).edit().putInt("profile", value).apply();
+    }
+    static void setTracing(Context c, boolean enabled) {
+        c.getSharedPreferences("gpu-stability", 0).edit().putBoolean("trace", enabled).apply();
+    }
+    static String report(Context c) {
+        List<String> selected = Kernel.lines(new File(Kernel.home(c), DRIVER));
+        return "Requested profile: " + PROFILE_LABELS[profile(c)] + "\n"
+                + "Last successful driver: " + (selected.isEmpty() ? "unknown" : selected.get(0)) + "\n"
+                + "Detailed tracing (next boot): " + tracing(c) + "\n";
+    }
+    private static void logAttempt(File log, Context c, boolean turnip) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(log, true)) {
+            String line = "compat722: trying " + (turnip ? "Turnip" : "system Vulkan")
+                    + "; " + PROFILE_LABELS[profile(c)] + "\n";
+            out.write(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
     /**
      * Mesa's Turnip and what loads it (scripts/build-gpu.sh driver; gpu/README.md), where the
      * package carries them: the driver the host takes, through libidroid_vulkan.so and
@@ -75,8 +113,12 @@ final class Gpu {
                 cmd.add(host.getPath());
                 cmd.addAll(driver(c, turnip));
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
-                if (flags.isEmpty()) cmd.add("-v"); else cmd.addAll(flags);
+                if (flags.isEmpty()) {
+                    cmd.add(tracing(c) ? "--trace" : "-v");
+                    if (profile(c) == 2) Collections.addAll(cmd, "--surface-ram", "0");
+                } else cmd.addAll(flags);
                 Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so", SOCKET);
+                logAttempt(log, c, turnip);
                 long from = log.length();
                 Process p = launch(cmd, dir, log);
                 // It listens once it has its device: a moment where there is one.
@@ -118,6 +160,7 @@ final class Gpu {
                 cmd.add(host.getPath());
                 cmd.addAll(driver(c, turnip));
                 Collections.addAll(cmd, "-v", SOCKET + "-probe");
+                logAttempt(log, c, turnip);
                 long from = log.length();
                 Process p = launch(cmd, dir, log);
                 boolean up = listens(p, log, from, SOCKET + "-probe");
@@ -147,6 +190,9 @@ final class Gpu {
         boolean carried = new File(libs, TURNIP).exists() && new File(libs, SHIM).exists();
         boolean last = carried && home != null
                 && Kernel.lines(new File(home, DRIVER)).equals(java.util.Arrays.asList("turnip", stamp(c)));
+        // Stable and copied profiles prefer Turnip, the system profile prefers Qualcomm.
+        int profile = profile(c);
+        if (profile != 3) last = carried && (profile == 0 || profile == 2);
         List<Boolean> order = new ArrayList<>();
         order.add(last);
         if (carried) order.add(!last);
@@ -249,7 +295,8 @@ final class Gpu {
         float fastest = 0;
         Display d = c.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
         if (d != null) for (Display.Mode m : d.getSupportedModes()) fastest = Math.max(fastest, m.getRefreshRate());
-        if (Math.round(fastest) > 60) Collections.addAll(o, "--refresh", String.valueOf(Math.round(fastest)));
+        int hz = refresh(c, Math.max(60, Math.round(fastest)));
+        Collections.addAll(o, "--refresh", String.valueOf(hz));
         return o;
     }
 
