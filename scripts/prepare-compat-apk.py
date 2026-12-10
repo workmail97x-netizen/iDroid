@@ -8,12 +8,12 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 app = root / "app"
-old, new = "dev.idroid.panel", "dev.vulkanbridge.compat722"
-name = "Vulkan Bridge 722"
+old, new = "dev.idroid.panel", "dev.vulkanbridge.stability722"
+name = "Vulkan Bridge 722 Stability"
 
 for path in [app / "AndroidManifest.xml", *app.glob("src/**/*.java"), *app.glob("res/**/*.xml"), *app.glob("jni/**/*.c")]:
     s = path.read_text()
-    s = s.replace(old, new).replace("Java_dev_idroid_panel_", "Java_dev_vulkanbridge_compat722_")
+    s = s.replace(old, new).replace("Java_dev_idroid_panel_", "Java_dev_vulkanbridge_stability722_")
     if path.name == "AndroidManifest.xml" or path.name == "strings.xml":
         s = s.replace("iDroid", name)
     if path.name == "UpdateCheck.java":
@@ -34,7 +34,7 @@ for suffix, color in [("foreground", "#60A5FA"), ("monochrome", "#FFFFFF")]:
 # Same splash layout and public methods, with a distinct pulsing geometric mark.
 boot = app / "src/dev/idroid/panel/BootAnimation.java"
 boot.write_text('''// SPDX-License-Identifier: GPL-3.0-or-later
-package dev.vulkanbridge.compat722;
+package dev.vulkanbridge.stability722;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
