@@ -42,10 +42,11 @@ final class Gpu {
     // Stability profiles are applied only at the next iOS boot. Keep a working
     // driver as fallback; never relax Vulkan's resource alignment requirements.
     static final String[] PROFILE_LABELS = {
-        "Stable (Turnip first, 60 Hz)",
-        "Qualcomm (system first, 60 Hz)",
-        "Safe surfaces (Turnip first, copied, 60 Hz)",
-        "Performance (automatic, maximum refresh)"
+        "Stable (Qualcomm, 60 Hz)",
+        "Qualcomm baseline (60 Hz)",
+        "Qualcomm safe surfaces (copied, 60 Hz)",
+        "Performance (Qualcomm, maximum refresh)",
+        "Turnip (experimental, 60 Hz)"
     };
     static int profile(Context c) {
         return Math.max(0, Math.min(PROFILE_LABELS.length - 1,
@@ -67,6 +68,7 @@ final class Gpu {
         List<String> selected = Kernel.lines(new File(Kernel.home(c), DRIVER));
         return "Requested profile: " + PROFILE_LABELS[profile(c)] + "\n"
                 + "Last successful driver: " + (selected.isEmpty() ? "unknown" : selected.get(0)) + "\n"
+                + "Real image requirements (next boot, Qualcomm): " + (profile(c) != 1) + "\n"
                 + "Detailed tracing (next boot): " + tracing(c) + "\n";
     }
     private static void logAttempt(File log, Context c, boolean turnip) throws IOException {
@@ -188,14 +190,11 @@ final class Gpu {
     private static List<Boolean> drivers(Context c, File home) {
         File libs = new File(c.getApplicationInfo().nativeLibraryDir);
         boolean carried = new File(libs, TURNIP).exists() && new File(libs, SHIM).exists();
-        boolean last = carried && home != null
-                && Kernel.lines(new File(home, DRIVER)).equals(java.util.Arrays.asList("turnip", stamp(c)));
-        // Stable and copied profiles prefer Turnip, the system profile prefers Qualcomm.
+        // Honor 600 produced corrupt scanlines with Turnip. Never silently select it.
         int profile = profile(c);
-        if (profile != 3) last = carried && (profile == 0 || profile == 2);
         List<Boolean> order = new ArrayList<>();
-        order.add(last);
-        if (carried) order.add(!last);
+        if (profile == 4 && carried) order.add(true);
+        order.add(false);
         return order;
     }
 
@@ -211,7 +210,10 @@ final class Gpu {
      */
     private static List<String> driver(Context c, boolean turnip) {
         List<String> o = new ArrayList<>();
-        if (!turnip) return o;
+        if (!turnip) {
+            if (profile(c) != 1) Collections.addAll(o, "--env", "M2V_REAL_HEAP_REQUIREMENTS=1");
+            return o;
+        }
         Collections.addAll(o, "--env", "TU_DEBUG=noubwc", "--driver", c.getApplicationInfo().nativeLibraryDir);
         return o;
     }
