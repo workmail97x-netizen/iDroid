@@ -144,9 +144,33 @@ public final class SettingsActivity extends Activity {
         row(g, getString(R.string.settings_feedback), getString(R.string.settings_feedback_detail), v -> feedback());
         logsDetail = row(g, getString(R.string.settings_logs), getString(R.string.settings_logs_detail), v -> shareLogs());
         if (collecting) logsDetail.setText(R.string.logs_collecting);
+        g = group("Graphics stability");
+        row(g, "GPU profile", Gpu.PROFILE_LABELS[Gpu.profile(this)], v -> chooseGpuProfile());
+        row(g, "Advanced GPU tracing", Gpu.tracing(this) ? "On (next boot)" : "Off", v -> chooseGpuTracing());
         g = group(null);
         row(g, getString(R.string.settings_about), null, v -> go(Page.ABOUT));
         row(g, getString(R.string.settings_licenses), null, v -> go(Page.LICENSES));
+    }
+
+    private void chooseGpuProfile() {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("GPU profile — applies on next iOS boot")
+            .setSingleChoiceItems(Gpu.PROFILE_LABELS, Gpu.profile(this), (d, which) -> {
+                Gpu.setProfile(this, which);
+                d.dismiss();
+                render();
+                android.widget.Toast.makeText(this, "Force stop and reopen the app to apply. Do not clear data.", android.widget.Toast.LENGTH_LONG).show();
+            }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void chooseGpuTracing() {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Advanced GPU tracing")
+            .setMessage("Records command buffer timings on the next iOS boot. May slow rendering. Turn off after collecting logs.")
+            .setPositiveButton(Gpu.tracing(this) ? "Turn off" : "Turn on", (d, w) -> {
+                Gpu.setTracing(this, !Gpu.tracing(this));
+                render();
+            }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void about() {
@@ -158,7 +182,7 @@ public final class SettingsActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
         head.addView(icon, new LinearLayout.LayoutParams(dp(88), dp(88)));
-        TextView name = label(head, "iDroid", 24, WHITE);
+        TextView name = label(head, getApplicationInfo().loadLabel(getPackageManager()), 24, WHITE);
         name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setPadding(0, dp(10), 0, 0);
         name.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -309,6 +333,7 @@ public final class SettingsActivity extends Activity {
                 .append(cpu.emulated == null ? "" : ", in software: " + cpu.emulated).append('\n');
         s.append("- Setup: ").append(Setup.needed(c) ? "not done" : "done")
                 .append(", firmware ").append(Kernel.hasFirmware(c) ? "installed" : "not installed").append('\n');
+        s.append(Gpu.report(c));
         return s.toString();
     }
 
