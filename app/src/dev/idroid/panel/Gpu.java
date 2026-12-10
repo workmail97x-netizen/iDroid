@@ -46,7 +46,9 @@ final class Gpu {
         "Qualcomm baseline (60 Hz)",
         "Qualcomm safe surfaces (copied, 60 Hz)",
         "Performance (Qualcomm, maximum refresh)",
-        "Turnip (experimental, 60 Hz)"
+        "Turnip (experimental, 60 Hz)",
+        "Qualcomm compute blur (experimental, 60 Hz)",
+        "Qualcomm backdrop compute (experimental, 60 Hz)"
     };
     static int profile(Context c) {
         return Math.max(0, Math.min(PROFILE_LABELS.length - 1,
@@ -67,6 +69,8 @@ final class Gpu {
     static String report(Context c) {
         List<String> selected = Kernel.lines(new File(Kernel.home(c), DRIVER));
         return "Requested profile: " + PROFILE_LABELS[profile(c)] + "\n"
+                + "Compute blur workaround: " + (profile(c) != 5) + "\n"
+                + "Backdrop compute workaround: " + (profile(c) != 6) + "\n"
                 + "Last successful driver: " + (selected.isEmpty() ? "unknown" : selected.get(0)) + "\n"
                 + "Real image requirements (next boot, Qualcomm): " + (profile(c) != 1) + "\n"
                 + "Detailed tracing (next boot): " + tracing(c) + "\n";
@@ -290,9 +294,11 @@ final class Gpu {
         Collections.addAll(o, "--gpu", SOCKET, "--gpu-not", "cameracaptured",
                 "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",
-                "--guest-env", "RB_DISABLE_GPU=1",
-                "--guest-env", "CA_DISABLE_COMPUTE_BLUR=1",
-                "--guest-env", "CA_DISABLE_BACKDROP_COMPUTE=1");
+                "--guest-env", "RB_DISABLE_GPU=1");
+        // Separate A/B tests: remove only one upstream workaround at a time.
+        // Stable and baseline retain both workarounds.
+        if (profile(c) != 5) Collections.addAll(o, "--guest-env", "CA_DISABLE_COMPUTE_BLUR=1");
+        if (profile(c) != 6) Collections.addAll(o, "--guest-env", "CA_DISABLE_BACKDROP_COMPUTE=1");
         // iOS draws as often as this screen refreshes at its fastest.
         float fastest = 0;
         Display d = c.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
