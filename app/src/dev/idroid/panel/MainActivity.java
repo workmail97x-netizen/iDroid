@@ -44,11 +44,78 @@ public final class MainActivity extends Activity {
         link = new PanelLink(panel);
         panel.setLink(link);
         homeReady = new HomeReady(this, panel);
-        setContentView(panel);
+        installGuestNavigation();
         if (android.os.Build.VERSION.SDK_INT >= 34) followBackGestures();
         else if (android.os.Build.VERSION.SDK_INT >= 33) takeBack();
         if (savedInstanceState == null) Installer.handle(this, getIntent());  // IPA files (InstallActivity)
         UpdateCheck.onLaunch(this);  // a newer release on GitHub: offered in a dialog
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void installGuestNavigation() {
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(panel, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        android.widget.FrameLayout handle = new android.widget.FrameLayout(this);
+        handle.setContentDescription("iOS Home: tap or swipe up; swipe and hold for recent apps");
+        handle.setFocusable(true);
+        handle.setClickable(true);
+        android.view.View bar = new android.view.View(this);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(0xDDEEEEEE);
+        shape.setCornerRadius(dp(4));
+        shape.setStroke(dp(1), 0x55000000);
+        bar.setBackground(shape);
+        handle.addView(bar, new android.widget.FrameLayout.LayoutParams(dp(96), dp(5), android.view.Gravity.CENTER));
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                dp(170), dp(34), android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = dp(30);
+        root.addView(handle, lp);
+        handle.setOnClickListener(v -> panel.guestHomeFlick());
+        handle.setOnTouchListener(new android.view.View.OnTouchListener() {
+            float start;
+            boolean dragging;
+            @Override public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        start = e.getRawY();
+                        dragging = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        float distance = start - e.getRawY();
+                        if (!dragging && distance > dp(7)) dragging = panel.guestHomeStart();
+                        if (dragging) panel.guestHomeMove(distance);
+                        return true;
+                    case android.view.MotionEvent.ACTION_UP:
+                        if (dragging) {
+                            panel.guestHomeMove(start - e.getRawY());
+                            panel.guestHomeEnd(false);
+                        } else if (Math.abs(start - e.getRawY()) <= dp(7)) v.performClick();
+                        dragging = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        if (dragging) panel.guestHomeEnd(true);
+                        dragging = false;
+                        return true;
+                    default: return true;
+                }
+            }
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets mandatory = insets.getMandatorySystemGestureInsets();
+                int margin = Math.max(dp(30), mandatory.bottom + dp(4));
+                if (lp.bottomMargin != margin) {
+                    lp.bottomMargin = margin;
+                    handle.setLayoutParams(lp);
+                }
+                return insets;
+            });
+        }
+        setContentView(root);
+        root.requestApplyInsets();
     }
 
     @Override
