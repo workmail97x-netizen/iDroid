@@ -94,7 +94,7 @@ jobs:
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
           grep -Fq "Stable (Qualcomm, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
-          VERSION_NAME=0.3-graphics VERSION_CODE=3 scripts/build-apk.sh
+          VERSION_NAME=0.4-graphics VERSION_CODE=4 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
@@ -103,17 +103,17 @@ jobs:
         run: |
           set -euxo pipefail
           BT="$ANDROID_HOME/build-tools/36.0.0"
-          "$BT/apksigner" verify build/apk/idroid.apk
+          "$BT/apksigner" verify --print-certs build/apk/idroid.apk
           "$BT/aapt" dump badging build/apk/idroid.apk | grep -F "package: name='dev.vulkanbridge.graphics722'"
           unzip -l build/apk/idroid.apk | grep -F assets/gpu/reims-graphics.bundle/reims-graphics
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.3.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.4.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-Graphics-V0.3
-          path: build/apk/VulkanBridge722-v0.3.apk
+          name: Vulkan-Bridge-722-Graphics-V0.4
+          path: build/apk/VulkanBridge722-v0.4.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
