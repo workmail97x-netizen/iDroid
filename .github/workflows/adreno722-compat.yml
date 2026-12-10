@@ -35,42 +35,6 @@ jobs:
           # Filter by the function name (module path differs across upstream revisions).
           cargo test -p metal2vulkan-runtime --lib a_device_that_does_not_calibrate_the_host_clock_is_above_the_floor_without_the_calibration -- --nocapture | tee /tmp/calibration-result.txt
           grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/calibration-result.txt
-  probe-apk:
-    needs: runtime-regression
-    runs-on: ubuntu-latest
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Set up Android SDK command-line tools
-        uses: android-actions/setup-android@v4
-      - name: Install Android and GPU build dependencies
-        shell: bash
-        run: |
-          set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build meson flex bison glslang-tools pkg-config python3-mako python3-yaml python3-packaging
-          command -v sdkmanager
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-          test -f "$ANDROID_HOME/ndk/29.0.14206865/source.properties"
-      - name: Build Android GPU libraries only
-        shell: bash
-        run: |
-          set -euxo pipefail
-          scripts/gpu-sources.sh
-          (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
-          scripts/build-gpu.sh lib host driver
-      - name: Build standalone compatibility probe APK
-        run: bash scripts/build-compat-probe.sh
-      - uses: actions/upload-artifact@v5
-        with:
-          name: Adreno-722-Probe
-          path: build/compat-probe/adreno722-probe.apk
-          if-no-files-found: error
   build:
     needs: runtime-regression
     runs-on: ubuntu-latest
@@ -113,7 +77,8 @@ jobs:
           set -euxo pipefail
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
-          VERSION_NAME=0.1-compat VERSION_CODE=1 scripts/build-apk.sh
+          grep -q "Stable (Turnip first, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
+          VERSION_NAME=0.2-stability VERSION_CODE=2 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
@@ -123,16 +88,16 @@ jobs:
           set -euxo pipefail
           BT="$ANDROID_HOME/build-tools/36.0.0"
           "$BT/apksigner" verify build/apk/idroid.apk
-          "$BT/aapt" dump badging build/apk/idroid.apk | grep -F "package: name='dev.vulkanbridge.compat722'"
+          "$BT/aapt" dump badging build/apk/idroid.apk | grep -F "package: name='dev.vulkanbridge.stability722'"
           unzip -l build/apk/idroid.apk | grep -F assets/gpu/reims-graphics.bundle/reims-graphics
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.1.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.2.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-Full-APK
-          path: build/apk/VulkanBridge722-v0.1.apk
+          name: Vulkan-Bridge-722-Stability-V0.2
+          path: build/apk/VulkanBridge722-v0.2.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
