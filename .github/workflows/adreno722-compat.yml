@@ -64,6 +64,20 @@ jobs:
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
           test -f "$ANDROID_HOME/ndk/29.0.14206865/source.properties"
+      - name: Restore required persistent signing key
+        env:
+          COMPAT_KEY: ${{ secrets.COMPAT_DEBUG_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          set -eu
+          if [ -z "$COMPAT_KEY" ]; then
+            echo "::error::Add repository Actions secret COMPAT_DEBUG_KEYSTORE_B64. Refusing to generate a random signing key."
+            exit 1
+          fi
+          umask 077
+          mkdir -p build
+          printf "%s" "$COMPAT_KEY" | base64 --decode > build/debug.keystore
+          keytool -list -keystore build/debug.keystore -storepass android -alias debug >/dev/null
       - name: Build pinned GPU stack
         shell: bash
         run: |
@@ -73,20 +87,6 @@ jobs:
           (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
           scripts/build-gpu.sh lib host driver
           bash scripts/stage-upstream-guest.sh
-      - name: Restore optional dedicated test signing key
-        env:
-          COMPAT_KEY: ${{ secrets.COMPAT_DEBUG_KEYSTORE_B64 }}
-        shell: bash
-        run: |
-          set -eu
-          if [ -n "$COMPAT_KEY" ]; then
-            mkdir -p build
-            printf "%s" "$COMPAT_KEY" | base64 --decode > build/debug.keystore
-            chmod 600 build/debug.keystore
-            keytool -list -keystore build/debug.keystore -storepass android -alias debug >/dev/null
-          else
-            echo "No persistent test signing key configured; APK will have a fresh debug certificate."
-          fi
       - name: Build remaining components
         shell: bash
         run: |
