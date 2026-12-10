@@ -28,6 +28,7 @@ jobs:
           git -C work/src/metal2vulkan apply --check "$PWD/gpu/patches/metal2vulkan.patch"
           git -C work/src/metal2vulkan apply "$PWD/gpu/patches/metal2vulkan.patch"
           python3 scripts/patch-compat-heap.py
+          python3 scripts/patch-compat-blend-diagnostics.py
       - name: Test GPU without calibrated timestamps
         working-directory: work/src/metal2vulkan
         shell: bash
@@ -36,6 +37,8 @@ jobs:
           # Filter by the function name (module path differs across upstream revisions).
           cargo test -p metal2vulkan-runtime --lib a_device_that_does_not_calibrate_the_host_clock_is_above_the_floor_without_the_calibration -- --nocapture | tee /tmp/calibration-result.txt
           grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/calibration-result.txt
+          cargo test -p metal2vulkan --lib pipeline::extended_blend::tests -- --nocapture | tee /tmp/blend-result.txt
+          grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/blend-result.txt
   build:
     needs: runtime-regression
     runs-on: ubuntu-latest
@@ -84,6 +87,7 @@ jobs:
           set -euxo pipefail
           scripts/gpu-sources.sh
           python3 scripts/patch-compat-heap.py
+          python3 scripts/patch-compat-blend-diagnostics.py
           (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
           scripts/build-gpu.sh lib host driver
           bash scripts/stage-upstream-guest.sh
@@ -94,7 +98,7 @@ jobs:
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
           grep -Fq "Stable (Qualcomm, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
-          VERSION_NAME=0.4-graphics VERSION_CODE=4 scripts/build-apk.sh
+          VERSION_NAME=0.5-diagnostics VERSION_CODE=5 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
@@ -109,11 +113,11 @@ jobs:
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.4.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.5.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-Graphics-V0.4
-          path: build/apk/VulkanBridge722-v0.4.apk
+          name: Vulkan-Bridge-722-Diagnostics-V0.5
+          path: build/apk/VulkanBridge722-v0.5.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
