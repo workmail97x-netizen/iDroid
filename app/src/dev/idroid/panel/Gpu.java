@@ -73,7 +73,7 @@ final class Gpu {
                 + "Backdrop compute workaround: " + (profile(c) != 6) + "\n"
                 + "Last successful driver: " + (selected.isEmpty() ? "unknown" : selected.get(0)) + "\n"
                 + "Real image requirements (next boot, Qualcomm): " + (profile(c) != 1) + "\n"
-                + "Detailed tracing (next boot): " + tracing(c) + "\n";
+                + "GPU command tracing: always enabled; per-draw detail: " + tracing(c) + "\n";
     }
     private static void logAttempt(File log, Context c, boolean turnip) throws IOException {
         try (FileOutputStream out = new FileOutputStream(log, true)) {
@@ -108,7 +108,7 @@ final class Gpu {
         new File(dir, "tmp").mkdirs();
         try {
             installBundle(c, new File(home, "root/System/Library/Extensions/reims-graphics.bundle"));
-            log.delete();
+            archivePrevious(log);
             for (boolean turnip : drivers(c, home)) {
                 // The frames go to this app's window through the relay the package carries for a
                 // host of another user (the development boot's): for this one it only connects.
@@ -120,7 +120,7 @@ final class Gpu {
                 cmd.addAll(driver(c, turnip));
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
                 if (flags.isEmpty()) {
-                    cmd.add(tracing(c) ? "--trace" : "-v");
+                    cmd.add(tracing(c) ? "--trace-draws" : "--trace");
                     if (profile(c) == 2) Collections.addAll(cmd, "--surface-ram", "0");
                 } else cmd.addAll(flags);
                 Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so", SOCKET);
@@ -159,13 +159,13 @@ final class Gpu {
         File home = Kernel.home(c);
         File dir = new File(home, "gpu"), log = new File(home, "gpu-probe.log");
         new File(dir, "tmp").mkdirs();
-        log.delete();
+        archivePrevious(log);
         try {
             for (boolean turnip : drivers(c, null)) {
                 List<String> cmd = new ArrayList<>();
                 cmd.add(host.getPath());
                 cmd.addAll(driver(c, turnip));
-                Collections.addAll(cmd, "-v", SOCKET + "-probe");
+                Collections.addAll(cmd, "--trace", SOCKET + "-probe");
                 logAttempt(log, c, turnip);
                 long from = log.length();
                 Process p = launch(cmd, dir, log);
@@ -262,11 +262,54 @@ final class Gpu {
     private static Process launch(List<String> cmd, File dir, File log) throws IOException {
         ProcessBuilder b = new ProcessBuilder(cmd)
                 .directory(dir)
-                .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.appendTo(log));
+                .redirectErrorStream(true);
         b.environment().put("HOME", dir.getPath());
         b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
-        return b.start();
+        Process process = b.start();
+        Thread writer = new Thread(() -> pumpLog(process, log), "gpu-log-writer");
+        writer.setDaemon(true);
+        writer.start();
+        return process;
+    }
+
+    // Keep recent complete output across rotations; no log upload without Share logs.
+    private static final long LOG_SEGMENT = 32L << 20;
+    private static void archivePrevious(File log) {
+        File previous = new File(log.getPath() + ".1");
+        File older = new File(log.getPath() + ".2");
+        if (log.exists()) { older.delete(); if (previous.exists()) previous.renameTo(older); log.renameTo(previous); }
+    }
+    private static void pumpLog(Process process, File log) {
+        try (InputStream in = process.getInputStream()) {
+            FileOutputStream out = new FileOutputStream(log, true);
+            long bytes = log.length();
+            try {
+                byte[] buf = new byte[32768];
+                for (int count; (count = in.read(buf)) != -1; ) {
+                    if (bytes + count > LOG_SEGMENT) {
+                        out.close();
+                        File older = new File(log.getPath() + ".2");
+                        File previous = new File(log.getPath() + ".1");
+                        older.delete();
+                        if (previous.exists()) previous.renameTo(older);
+                        if (!log.renameTo(previous)) {
+                            android.util.Log.w(TAG, "GPU log rotation failed");
+                        }
+                        out = new FileOutputStream(log, false);
+                        bytes = 0;
+                    }
+                    out.write(buf, 0, count);
+                    bytes += count;
+                }
+            } finally { out.close(); }
+        } catch (IOException e) {
+            android.util.Log.w(TAG, "GPU log capture stopped", e);
+            // Drain the pipe so logging failures cannot stall the GPU host.
+            try (InputStream in = process.getInputStream()) {
+                byte[] discard = new byte[32768];
+                while (in.read(discard) != -1) { }
+            } catch (IOException ignored) { }
+        }
     }
 
     /**
