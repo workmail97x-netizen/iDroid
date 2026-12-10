@@ -146,6 +146,7 @@ public final class SettingsActivity extends Activity {
         if (collecting) logsDetail.setText(R.string.logs_collecting);
         g = group("Graphics stability");
         row(g, "GPU profile", Gpu.PROFILE_LABELS[Gpu.profile(this)], v -> chooseGpuProfile());
+        row(g, "Safari & video compatibility", Gpu.WEB_LABELS[Gpu.webMode(this)], v -> chooseWebMode());
         row(g, "GPU logging", Gpu.tracing(this) ? "Always on + per-draw detail" : "Always on · command trace", v -> chooseGpuTracing());
         g = group(null);
         row(g, getString(R.string.settings_about), null, v -> go(Page.ABOUT));
@@ -160,6 +161,17 @@ public final class SettingsActivity extends Activity {
                 d.dismiss();
                 render();
                 android.widget.Toast.makeText(this, "Force stop and reopen the app to apply. Do not clear data.", android.widget.Toast.LENGTH_LONG).show();
+            }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void chooseWebMode() {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Safari & video — experimental, next iOS boot")
+            .setSingleChoiceItems(Gpu.WEB_LABELS, Gpu.webMode(this), (d, which) -> {
+                Gpu.setWebMode(this, which);
+                d.dismiss();
+                render();
+                android.widget.Toast.makeText(this, "Force stop and reopen to apply. No data deletion.", android.widget.Toast.LENGTH_LONG).show();
             }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
