@@ -27,9 +27,9 @@ import java.util.zip.ZipOutputStream;
  * crash reports. A log is its last LOG_TAIL bytes: ikernel's grows for as long as iOS runs.
  */
 final class LogShare {
-    private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
-    private static final int CRASH_REPORTS = 30;
-    private static final String[] LOGS = {"ikernel.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
+    private static final long LOG_TAIL = 32L << 20, LOGCAT_TAIL = 8L << 20, CRASH_TAIL = 4L << 20;
+    private static final int CRASH_REPORTS = 60;
+    private static final String[] LOGS = {"ikernel.log", "gpu-host.log", "gpu-host.log.1", "gpu-host.log.2", "gpu-probe.log", "gpu-probe.log.1", "gpu-probe.log.2", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
     private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args", "gpu-driver"};
     private static final String[] CRASH_DIRS = {
         "root/private/var/mobile/Library/Logs/CrashReporter", "root/private/var/root/Library/Logs/CrashReporter",
@@ -51,6 +51,7 @@ final class LogShare {
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c) + "\n" + listing(home));
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
+            text(out, "logging-policy.txt", "GPU command tracing is enabled by default. Up to three recent 32 MiB GPU log segments are included per log. Older segments may have been rotated out. Android logcat is limited to messages available to this application. No logs are sent automatically.\n");
             logcat(out);
             for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
         }
