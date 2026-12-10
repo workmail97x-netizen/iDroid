@@ -395,6 +395,61 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         link.touch(nanos, finger, phase, Math.max(0f, Math.min(1f, x)), Math.max(0f, Math.min(1f, y)));
     }
 
+    // Android owns the mandatory bottom gesture region. A separate handle above it
+    // starts a real iOS digitizer swipe at the guest's bottom edge instead.
+    private static final int HOME_POINTER = -3;
+    private int homeFinger = -1, homeGeneration;
+    private float homeY = 0.999f;
+    private PanelLink homeLink;
+
+    boolean guestHomeStart() {
+        if (!showsIos() || homeHeld()) return false;
+        int f = fingerOf(HOME_POINTER, true);
+        if (f < 0) return false;
+        homeFinger = f;
+        homeGeneration++;
+        homeLink = link;
+        homeY = 0.999f;
+        homeLink.touch(0, f, PanelLink.DOWN, 0.5f, homeY);
+        return true;
+    }
+
+    private boolean homeHeld() {
+        return homeFinger >= 0 && homeLink == link
+                && pointerOfFinger[homeFinger] == HOME_POINTER;
+    }
+
+    void guestHomeMove(float upwardPixels) {
+        if (!homeHeld()) return;
+        synchronized (lock) {
+            homeY = Math.max(0.05f, Math.min(0.999f,
+                    0.999f - upwardPixels / Math.max(1f, screen.height())));
+        }
+        homeLink.touch(0, homeFinger, PanelLink.MOVE, 0.5f, homeY);
+    }
+
+    void guestHomeEnd(boolean cancel) {
+        if (!homeHeld()) return;
+        homeLink.touch(0, homeFinger, cancel ? PanelLink.CANCEL : PanelLink.UP, 0.5f, homeY);
+        pointerOfFinger[homeFinger] = -1;
+        homeFinger = -1;
+        homeGeneration++;
+    }
+
+    void guestHomeFlick() {
+        if (!guestHomeStart()) return;
+        final int generation = homeGeneration;
+        for (int s = 1; s <= 8; s++) {
+            final int step = s;
+            postDelayed(() -> {
+                if (generation != homeGeneration || !homeHeld()) return;
+                homeY = 0.999f - 0.54f * step / 8f;
+                homeLink.touch(0, homeFinger, PanelLink.MOVE, 0.5f, homeY);
+                if (step == 8) guestHomeEnd(false);
+            }, step * 16L);
+        }
+    }
+
     // ---- Android's back ----
     //
     // iOS has no back key: its back is the swipe in from the left edge (a navigation stack
