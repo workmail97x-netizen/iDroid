@@ -29,10 +29,41 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          cargo test -p metal2vulkan-runtime --lib a_device_that_does_not_calibrate_the_host_clock_is_above_the_floor_without_the_calibration -- --exact --list | tee /tmp/calibration-tests.txt
           # Filter by the function name (module path differs across upstream revisions).
           cargo test -p metal2vulkan-runtime --lib a_device_that_does_not_calibrate_the_host_clock_is_above_the_floor_without_the_calibration -- --nocapture | tee /tmp/calibration-result.txt
           grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/calibration-result.txt
+  probe-apk:
+    needs: runtime-regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android and GPU build dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build meson flex bison glslang-tools pkg-config python3-mako python3-yaml python3-packaging
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: Build Android GPU libraries only
+        shell: bash
+        run: |
+          set -euxo pipefail
+          scripts/gpu-sources.sh
+          (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
+          scripts/build-gpu.sh lib host driver
+      - name: Build standalone compatibility probe APK
+        run: bash scripts/build-compat-probe.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Adreno-722-Probe
+          path: build/compat-probe/adreno722-probe.apk
+          if-no-files-found: error
   build:
     needs: runtime-regression
     runs-on: macos-latest
