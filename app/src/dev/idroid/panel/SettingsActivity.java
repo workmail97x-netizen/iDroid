@@ -146,7 +146,7 @@ public final class SettingsActivity extends Activity {
         if (collecting) logsDetail.setText(R.string.logs_collecting);
         g = group("Graphics stability");
         row(g, "GPU profile", Gpu.PROFILE_LABELS[Gpu.profile(this)], v -> chooseGpuProfile());
-        row(g, "Advanced GPU tracing", Gpu.tracing(this) ? "On (next boot)" : "Off", v -> chooseGpuTracing());
+        row(g, "GPU logging", Gpu.tracing(this) ? "Always on + per-draw detail" : "Always on · command trace", v -> chooseGpuTracing());
         g = group(null);
         row(g, getString(R.string.settings_about), null, v -> go(Page.ABOUT));
         row(g, getString(R.string.settings_licenses), null, v -> go(Page.LICENSES));
@@ -166,8 +166,8 @@ public final class SettingsActivity extends Activity {
     private void chooseGpuTracing() {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Advanced GPU tracing")
-            .setMessage("Records command buffer timings on the next iOS boot. Heap placement diagnostics remain available even when tracing is off. May slow rendering. Turn off after collecting logs.")
-            .setPositiveButton(Gpu.tracing(this) ? "Turn off" : "Turn on", (d, w) -> {
+            .setMessage("Command-buffer tracing and heap/IOSurface diagnostics are always enabled. Optional per-draw detail records individual shader calls on the next iOS boot and may slow rendering.")
+            .setPositiveButton(Gpu.tracing(this) ? "Basic command trace" : "Add per-draw detail", (d, w) -> {
                 Gpu.setTracing(this, !Gpu.tracing(this));
                 render();
             }).setNegativeButton(android.R.string.cancel, null).show();
