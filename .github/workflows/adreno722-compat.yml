@@ -120,11 +120,26 @@ jobs:
           scripts/build-audio.sh
           scripts/build-dns.sh
           scripts/build-installer.sh
-          scripts/build-apk.sh
+          python3 scripts/prepare-compat-apk.py
+          VERSION_NAME=0.1-compat VERSION_CODE=1 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
-      - name: Upload build logs only (no modified public release)
+      - name: Verify full APK and upload
+        shell: bash
+        run: |
+          set -euxo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/apksigner" verify build/apk/idroid.apk
+          "$BT/aapt" dump badging build/apk/idroid.apk | grep -F "package: name='dev.vulkanbridge.compat722'"
+          unzip -l build/apk/idroid.apk | grep -F assets/gpu/reims-graphics.bundle/reims-graphics
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.1.apk
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Vulkan-Bridge-722-Full-APK
+          path: build/apk/VulkanBridge722-v0.1.apk
+          if-no-files-found: error
+      - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v5
         with:
