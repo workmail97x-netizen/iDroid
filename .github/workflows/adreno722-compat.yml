@@ -27,6 +27,7 @@ jobs:
           git -C work/src/metal2vulkan checkout --detach FETCH_HEAD
           git -C work/src/metal2vulkan apply --check "$PWD/gpu/patches/metal2vulkan.patch"
           git -C work/src/metal2vulkan apply "$PWD/gpu/patches/metal2vulkan.patch"
+          python3 scripts/patch-compat-heap.py
       - name: Test GPU without calibrated timestamps
         working-directory: work/src/metal2vulkan
         shell: bash
@@ -68,17 +69,32 @@ jobs:
         run: |
           set -euxo pipefail
           scripts/gpu-sources.sh
+          python3 scripts/patch-compat-heap.py
           (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
           scripts/build-gpu.sh lib host driver
           bash scripts/stage-upstream-guest.sh
+      - name: Restore optional dedicated test signing key
+        env:
+          COMPAT_KEY: ${{ secrets.COMPAT_DEBUG_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          set -eu
+          if [ -n "$COMPAT_KEY" ]; then
+            mkdir -p build
+            printf "%s" "$COMPAT_KEY" | base64 --decode > build/debug.keystore
+            chmod 600 build/debug.keystore
+            keytool -list -keystore build/debug.keystore -storepass android -alias debug >/dev/null
+          else
+            echo "No persistent test signing key configured; APK will have a fresh debug certificate."
+          fi
       - name: Build remaining components
         shell: bash
         run: |
           set -euxo pipefail
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
-          grep -q "Stable (Turnip first, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
-          VERSION_NAME=0.2-stability VERSION_CODE=2 scripts/build-apk.sh
+          grep -Fq "Stable (Qualcomm, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
+          VERSION_NAME=0.3-graphics VERSION_CODE=3 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
@@ -88,16 +104,16 @@ jobs:
           set -euxo pipefail
           BT="$ANDROID_HOME/build-tools/36.0.0"
           "$BT/apksigner" verify build/apk/idroid.apk
-          "$BT/aapt" dump badging build/apk/idroid.apk | grep -F "package: name='dev.vulkanbridge.stability722'"
+          "$BT/aapt" dump badging build/apk/idroid.apk | grep -F "package: name='dev.vulkanbridge.graphics722'"
           unzip -l build/apk/idroid.apk | grep -F assets/gpu/reims-graphics.bundle/reims-graphics
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.2.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.3.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-Stability-V0.2
-          path: build/apk/VulkanBridge722-v0.2.apk
+          name: Vulkan-Bridge-722-Graphics-V0.3
+          path: build/apk/VulkanBridge722-v0.3.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
