@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Adreno 722 compatibility
+on:
+  push:
+    branches: [honor-722-compat]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned Metal2Vulkan and apply upstream compatibility patch
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p work/src/metal2vulkan
+          git -C work/src/metal2vulkan init
+          git -C work/src/metal2vulkan remote add origin https://github.com/steelbrain/metal2vulkan
+          rev=$(awk '$1=="metal2vulkan" {print $3}' scripts/gpu-sources.sh)
+          git -C work/src/metal2vulkan fetch --depth 1 origin "$rev"
+          git -C work/src/metal2vulkan checkout --detach FETCH_HEAD
+          git -C work/src/metal2vulkan apply --check "$PWD/gpu/patches/metal2vulkan.patch"
+          git -C work/src/metal2vulkan apply "$PWD/gpu/patches/metal2vulkan.patch"
+      - name: Test GPU without calibrated timestamps
+        working-directory: work/src/metal2vulkan
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cargo test -p metal2vulkan-runtime --lib a_device_that_does_not_calibrate_the_host_clock_is_above_the_floor_without_the_calibration -- --exact --list | tee /tmp/calibration-tests.txt
+          # Filter by the function name (module path differs across upstream revisions).
+          cargo test -p metal2vulkan-runtime --lib a_device_that_does_not_calibrate_the_host_clock_is_above_the_floor_without_the_calibration -- --nocapture | tee /tmp/calibration-result.txt
+          grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/calibration-result.txt
+  build:
+    needs: runtime-regression
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/fwprep/go.mod
+          cache-dependency-path: tools/fwprep/go.sum
+      - name: Install toolchain
+        shell: bash
+        run: |
+          set -euxo pipefail
+          brew install meson ninja cmake flex bison glslang pkgconf coreutils
+          python3 -m venv "$RUNNER_TEMP/gpu-venv"
+          "$RUNNER_TEMP/gpu-venv/bin/pip" install mako packaging pyyaml
+          echo "$RUNNER_TEMP/gpu-venv/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Build pinned GPU stack
+        shell: bash
+        run: |
+          set -euxo pipefail
+          scripts/gpu-sources.sh
+          (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
+          scripts/build-gpu.sh lib bundle host driver
+      - name: Build remaining components
+        shell: bash
+        run: |
+          set -euxo pipefail
+          scripts/build.sh
+          scripts/build-audio.sh
+          scripts/build-dns.sh
+          scripts/build-installer.sh
+          scripts/build-apk.sh
+          unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
+          unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
+          unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
+      - name: Upload build logs only (no modified public release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adreno722-build-logs
+          path: |
+            build/gpu/**/*.log
+            build/gpu/**/status.txt
+          if-no-files-found: ignore
