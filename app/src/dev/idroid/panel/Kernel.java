@@ -62,6 +62,8 @@ final class Kernel {
                     .redirectOutput(new File(home, "ikernel.log"))
                     .start();
             Log.i(TAG, "booted: " + ikernel);
+            new File(home, "media-codec.log").delete();
+            MediaDecodeProbe.start(c.getApplicationContext(), home);
             return State.RUNNING;
         } catch (IOException e) {
             Log.e(TAG, "cannot start ikernel", e);
