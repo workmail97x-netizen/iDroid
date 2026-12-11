@@ -437,6 +437,11 @@ void log_crash_messages(uint64_t pc, uint64_t lr) {
   }
 }
 
+// Keep the original entry point used by abort_with_payload in bsd.cpp.
+void log_crash_messages() {
+  log_crash_messages(0, 0);
+}
+
 namespace {
 
 // --probe: debugging breakpoints in guest code. A probe logs the registers when its
