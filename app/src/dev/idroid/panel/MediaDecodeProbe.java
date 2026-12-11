@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.ImageFormat;
 import android.graphics.Rect;
 import android.media.Image;
+import android.media.ImageReader;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
@@ -23,12 +24,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class MediaDecodeProbe {
     private static final AtomicBoolean running = new AtomicBoolean();
     private static final String AVC = "video/avc";
-    // Original 32x32 solid-red, one-frame Constrained Baseline AVC fixture.
+    // Original 320x240 solid-red, one-frame Constrained Baseline AVC fixture.
     // Generated using libx264, yuv420p, with SEI stripped. No external media or network.
     private static byte[] bytes(String s) { return Base64.decode(s, Base64.DEFAULT); }
-    private static final byte[] SPS = bytes("AAAAAWdCwArclsBEAAADAAQAAAMACjxIng==");
+    private static final int WIDTH = 320, HEIGHT = 240;
+    private static final byte[] SPS = bytes("AAAAAWdCwA3cFB+wEQAAAwABAAADADwPFCuA");
     private static final byte[] PPS = bytes("AAAAAWjODyyA");
-    private static final byte[] IDR = bytes("AAAAAWWIhAS8RigACovHAAEo2OAAL60nXXg=");
+    private static final byte[] IDR = bytes("AAAAAWWIhAS8RigACovHAAEo2OAAL60nJycnJycnJycnJycnJycnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXgA==");
 
     static void start(Context context, File home) {
         if (!running.compareAndSet(false, true)) return;
@@ -56,16 +58,20 @@ final class MediaDecodeProbe {
                     if (android.os.Build.VERSION.SDK_INT >= 29)
                         candidates.sort((a,b) -> Boolean.compare(b.isHardwareAccelerated(), a.isHardwareAccelerated()));
                     boolean passed = false;
-                    int tried = 0;
+                    int passedModes = 0;
                     for (MediaCodecInfo i : candidates) {
-                        if (tried++ >= 3) break;
-                        try {
-                            passed = test(i.getName(), out);
-                            if (passed) break;
-                        } catch (Exception e) {
-                            out.append("Decoder error: ").append(e).append('\n');
+                        for (boolean surface : new boolean[]{false, true}) {
+                            try {
+                                boolean ok = test(i.getName(), out, surface);
+                                passed |= ok;
+                                if (ok) passedModes++;
+                            } catch (Exception e) {
+                                out.append("Decoder error: ").append(e).append('\n');
+                                android.util.Log.w("MediaDecodeProbe", i.getName() + " surface=" + surface, e);
+                            }
                         }
                     }
+                    out.append("Verified modes: ").append(passedModes).append('\n');
                     out.append("SELF_TEST=").append(passed ? "PASS" : "FAIL").append('\n');
                 } catch (Exception e) {
                     out.append("SELF_TEST=FAIL ").append(e).append('\n');
@@ -81,21 +87,26 @@ final class MediaDecodeProbe {
         t.start();
     }
 
-    private static boolean test(String name, StringBuilder out) throws Exception {
-        out.append("Testing ").append(name).append('\n');
+    private static boolean test(String name, StringBuilder out, boolean surface) throws Exception {
+        out.append("Testing ").append(name).append(" mode=").append(surface ? "YUV surface" : "flexible buffer").append('\n');
         MediaCodec codec = MediaCodec.createByCodecName(name);
+        ImageReader reader = null;
         boolean started = false;
+        String phase = "configure";
         try {
-            MediaFormat format = MediaFormat.createVideoFormat(AVC, 32, 32);
+            MediaFormat format = MediaFormat.createVideoFormat(AVC, WIDTH, HEIGHT);
             format.setByteBuffer("csd-0", ByteBuffer.wrap(SPS));
             format.setByteBuffer("csd-1", ByteBuffer.wrap(PPS));
-            format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
-                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-            codec.configure(format, null, null, 0);
+            if (surface) reader = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.YUV_420_888, 3);
+            else format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+            codec.configure(format, reader == null ? null : reader.getSurface(), null, 0);
+            phase = "start";
             codec.start();
             started = true;
+            phase = "decode";
             long deadline = SystemClock.elapsedRealtime() + 4000;
             int stage = 0;
+            boolean eos = false;
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (stage < 2) {
@@ -113,37 +124,58 @@ final class MediaDecodeProbe {
                         stage++;
                     }
                 }
-                int index = codec.dequeueOutputBuffer(info, 10000);
-                if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    out.append("Output format: ").append(codec.getOutputFormat()).append('\n');
-                } else if (index >= 0) {
-                    try {
-                        Image image = codec.getOutputImage(index);
-                        if (image != null) {
+                if (!eos) {
+                    int index = codec.dequeueOutputBuffer(info, 10000);
+                    if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        out.append("Output format: ").append(codec.getOutputFormat()).append('\n');
+                    } else if (index >= 0) {
+                        eos = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+                        if (surface) codec.releaseOutputBuffer(index, info.size > 0);
+                        else {
                             try {
-                                if (image.getFormat() != ImageFormat.YUV_420_888 || image.getPlanes().length != 3)
-                                    throw new IllegalStateException("unsupported output layout " + image.getFormat());
-                                Rect crop = image.getCropRect();
-                                if (crop.width() != 32 || crop.height() != 32)
-                                    throw new IllegalStateException("unexpected crop " + crop);
-                                int y = sample(image.getPlanes()[0], crop.left + 16, crop.top + 16);
-                                int u = sample(image.getPlanes()[1], crop.left / 2 + 8, crop.top / 2 + 8);
-                                int v = sample(image.getPlanes()[2], crop.left / 2 + 8, crop.top / 2 + 8);
-                                boolean good = Math.abs(y - 81) <= 20 && Math.abs(u - 90) <= 20 && Math.abs(v - 240) <= 20;
-                                out.append("Decoded YUV=").append(y).append(',').append(u).append(',').append(v)
-                                    .append(" fixtureMatch=").append(good).append('\n');
-                                return good;
-                            } finally { image.close(); }
+                                if (info.size > 0) {
+                                    try (Image image = codec.getOutputImage(index)) {
+                                        if (image != null) return verify(image, out);
+                                    }
+                                }
+                            } finally { codec.releaseOutputBuffer(index, false); }
                         }
-                        if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) break;
-                    } finally { codec.releaseOutputBuffer(index, false); }
+                    }
                 }
+                if (reader != null) {
+                    try (Image image = reader.acquireNextImage()) {
+                        if (image != null) return verify(image, out);
+                    }
+                    if (eos) SystemClock.sleep(10);
+                } else if (eos) break;
             }
             out.append("No verifiable decoded image before deadline\n");
             return false;
+        } catch (Exception e) {
+            out.append("Failed phase: ").append(phase).append('\n');
+            if (e instanceof MediaCodec.CodecException)
+                out.append("Codec diagnostic: ").append(((MediaCodec.CodecException)e).getDiagnosticInfo()).append('\n');
+            throw e;
         } finally {
-            try { if (started) codec.stop(); } finally { codec.release(); }
+            try { if (started) codec.stop(); }
+            finally { try { codec.release(); } finally { if (reader != null) reader.close(); } }
         }
+    }
+
+    private static boolean verify(Image image, StringBuilder out) {
+        if (image.getFormat() != ImageFormat.YUV_420_888 || image.getPlanes().length != 3)
+            throw new IllegalStateException("unsupported output layout " + image.getFormat());
+        Rect crop = image.getCropRect();
+        if (crop.width() != WIDTH || crop.height() != HEIGHT)
+            throw new IllegalStateException("unexpected crop " + crop);
+        int x = crop.left + WIDTH/2, y0 = crop.top + HEIGHT/2;
+        int y = sample(image.getPlanes()[0], x, y0);
+        int u = sample(image.getPlanes()[1], x/2, y0/2);
+        int v = sample(image.getPlanes()[2], x/2, y0/2);
+        boolean good = Math.abs(y-81)<=20 && Math.abs(u-90)<=20 && Math.abs(v-240)<=20;
+        out.append("Decoded YUV=").append(y).append(',').append(u).append(',').append(v)
+            .append(" fixtureMatch=").append(good).append('\n');
+        return good;
     }
 
     private static int sample(Image.Plane p, int x, int y) {
