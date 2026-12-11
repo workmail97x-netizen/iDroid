@@ -9,7 +9,8 @@ for rev in \
   4dd96533c61b5cf3253be516a9f3c5ae06c72180 \
   21965d8ca006f56cb6ae4bd155aa9d8a83fab731 \
   530e5e54fe5aff268a21fb55970b87a06907c4ea \
-  a5770db81c388e170d26b765a65d1cc7eed0a37b
+  a5770db81c388e170d26b765a65d1cc7eed0a37b \
+  4842dccfa05d6615c8b00c409b4b65f0e3ee3c8d
 do
   git fetch --no-tags --depth=2 https://github.com/tiann/iDroid.git "$rev"
   test "$(git rev-parse FETCH_HEAD)" = "$rev"
