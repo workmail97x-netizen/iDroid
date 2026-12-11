@@ -40,4 +40,30 @@ inline bool copy_nv12(const Plane (&p)[3],uint32_t x,uint32_t y,uint32_t w,uint3
     }
     return true;
 }
+// Copy compact NV12 into an already mapped guest surface. Never assumes that
+// the chroma plane immediately follows luma or that either pitch equals width.
+// Caller must own the guest surface for the duration of this call.
+struct GuestPlane { size_t offset, pitch; };
+inline bool land_nv12(const uint8_t* src,size_t source_size,uint32_t w,uint32_t h,
+                      uint8_t* guest,size_t guest_size,GuestPlane y,GuestPlane uv) {
+    size_t bytes=0;
+    if(!src||!guest||!frame_bytes(w,h,bytes)||source_size<bytes) return false;
+    auto extent=[&](GuestPlane p,uint32_t rows,size_t& end) {
+        if(p.pitch<w||p.offset>guest_size||w>guest_size-p.offset) return false;
+        if(rows-1>(guest_size-p.offset-w)/p.pitch) return false;
+        end=p.offset+size_t(rows-1)*p.pitch+w;
+        return true;
+    };
+    size_t ye=0,uve=0;
+    if(!extent(y,h,ye)||!extent(uv,h/2,uve)||
+       (y.offset<uve&&uv.offset<ye)) return false;
+    // The decoder's compact frame is a different allocation from guest RAM.
+    for(uint32_t row=0;row<h;++row)
+        std::memcpy(guest+y.offset+size_t(row)*y.pitch,src+size_t(row)*w,w);
+    src+=size_t(w)*h;
+    for(uint32_t row=0;row<h/2;++row)
+        std::memcpy(guest+uv.offset+size_t(row)*uv.pitch,src+size_t(row)*w,w);
+    return true;
+}
+
 }
