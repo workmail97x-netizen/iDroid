@@ -32,6 +32,7 @@ jobs:
           python3 scripts/patch-compat-heap.py
           python3 scripts/patch-compat-blend-diagnostics.py
           python3 scripts/patch-compat-xr-multiply.py
+          python3 scripts/patch-compat-xr-transition.py
       - name: Test GPU without calibrated timestamps
         working-directory: work/src/metal2vulkan
         shell: bash
@@ -42,6 +43,8 @@ jobs:
           grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/calibration-result.txt
           cargo test -p metal2vulkan --lib compat722_xr_multiply_ordinary_source_codes -- --nocapture | tee /tmp/xr-multiply-result.txt
           grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/xr-multiply-result.txt
+          cargo test -p metal2vulkan --lib compat722_transition_rgb_keeps_native_alpha -- --nocapture | tee /tmp/transition-result.txt
+          grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/transition-result.txt
           cargo test -p metal2vulkan --lib pipeline::extended_blend::tests -- --nocapture | tee /tmp/blend-result.txt
           grep -E 'test result: ok\. [1-9][0-9]* passed' /tmp/blend-result.txt
   build:
@@ -99,6 +102,7 @@ jobs:
           python3 scripts/patch-compat-heap.py
           python3 scripts/patch-compat-blend-diagnostics.py
           python3 scripts/patch-compat-xr-multiply.py
+          python3 scripts/patch-compat-xr-transition.py
           (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
           python3 scripts/patch-compat-iosurface.py
           scripts/build-gpu.sh lib host driver
@@ -110,7 +114,7 @@ jobs:
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
           grep -Fq "Stable (Qualcomm, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
-          VERSION_NAME=0.8-integrated VERSION_CODE=8 scripts/build-apk.sh
+          VERSION_NAME=0.8.1-transition VERSION_CODE=9 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
@@ -125,11 +129,11 @@ jobs:
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.8.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.8.1.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-Integrated-V0.8
-          path: build/apk/VulkanBridge722-v0.8.apk
+          name: Vulkan-Bridge-722-Transition-V0.8.1
+          path: build/apk/VulkanBridge722-v0.8.1.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
