@@ -147,7 +147,7 @@ public final class SettingsActivity extends Activity {
         g = group("Graphics stability");
         row(g, "GPU profile", Gpu.PROFILE_LABELS[Gpu.profile(this)], v -> chooseGpuProfile());
         row(g, "Safari & video compatibility", Gpu.WEB_LABELS[Gpu.webMode(this)], v -> chooseWebMode());
-        row(g, "GPU logging", Gpu.tracing(this) ? "Always on + per-draw detail" : "Always on · command trace", v -> chooseGpuTracing());
+        row(g, "GPU logging", Gpu.tracing(this) ? "Always on + per-draw detail" : "Always on · lightweight timing", v -> chooseGpuTracing());
         g = group(null);
         row(g, getString(R.string.settings_about), null, v -> go(Page.ABOUT));
         row(g, getString(R.string.settings_licenses), null, v -> go(Page.LICENSES));
@@ -178,8 +178,8 @@ public final class SettingsActivity extends Activity {
     private void chooseGpuTracing() {
         new android.app.AlertDialog.Builder(this)
             .setTitle("Advanced GPU tracing")
-            .setMessage("Command-buffer tracing and heap/IOSurface diagnostics are always enabled. Optional per-draw detail records individual shader calls on the next iOS boot and may slow rendering.")
-            .setPositiveButton(Gpu.tracing(this) ? "Basic command trace" : "Add per-draw detail", (d, w) -> {
+            .setMessage("Command timing, errors, and heap/IOSurface diagnostics are always enabled. Full command and per-draw detail can be enabled on the next boot; it may slow rendering.")
+            .setPositiveButton(Gpu.tracing(this) ? "Lightweight timing" : "Add per-draw detail", (d, w) -> {
                 Gpu.setTracing(this, !Gpu.tracing(this));
                 render();
             }).setNegativeButton(android.R.string.cancel, null).show();
