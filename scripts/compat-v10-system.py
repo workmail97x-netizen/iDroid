@@ -28,6 +28,9 @@ s = s.replace('want on demand', 'want eager RunAtLoad and Mach service')
 p.write_text(s)
 # Upstream bb08e3d: never parse a malformed command past its own allocation.
 edit("gpu/host/gpu-host.cpp",
-     'if (h.len < sizeof h || h.len % 8) break;',
-     'if (h.len < sizeof h || h.len % 8 || h.len > record.size() - o) break;')
+     'memcpy(&h, record.data() + o, sizeof h);\n          if (h.len < sizeof h || h.len % 8) break;',
+     'memcpy(&h, record.data() + o, sizeof h);\n          if (h.len < sizeof h || h.len % 8 || h.len > record.size() - o) break;')
+edit("gpu/host/gpu-host.cpp",
+     'memcpy(&h, ops + o, sizeof h);\n          if (h.len < sizeof h || h.len % 8) break;',
+     'memcpy(&h, ops + o, sizeof h);\n          if (h.len < sizeof h || h.len % 8 || h.len > words[1] - sizeof(RgfxCommandBuffer) - o) break;')
 print("V1.0 system migration and GPU record bounds applied")
