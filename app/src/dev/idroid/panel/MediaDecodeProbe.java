@@ -168,20 +168,25 @@ final class MediaDecodeProbe {
         Rect crop = image.getCropRect();
         if (crop.width() != WIDTH || crop.height() != HEIGHT)
             throw new IllegalStateException("unexpected crop " + crop);
-        int x = crop.left + WIDTH/2, y0 = crop.top + HEIGHT/2;
-        int y = sample(image.getPlanes()[0], x, y0);
-        int u = sample(image.getPlanes()[1], x/2, y0/2);
-        int v = sample(image.getPlanes()[2], x/2, y0/2);
+        Image.Plane[] planes = image.getPlanes();
+        ByteBuffer[] buffers = new ByteBuffer[3];
+        int[] rows = new int[3], pixels = new int[3];
+        for (int i = 0; i < 3; i++) {
+            buffers[i] = planes[i].getBuffer();
+            rows[i] = planes[i].getRowStride();
+            pixels[i] = planes[i].getPixelStride();
+        }
+        byte[] frame = MediaPlanes.nv12(WIDTH, HEIGHT, crop.left, crop.top, buffers, rows, pixels);
+        int y = frame[(HEIGHT/2)*WIDTH + WIDTH/2] & 255;
+        int chroma = WIDTH*HEIGHT + (HEIGHT/4)*WIDTH + (WIDTH/4)*2;
+        int u = frame[chroma] & 255, v = frame[chroma+1] & 255;
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(frame);
+        out.append("NV12 bytes=").append(frame.length).append(" crc32=").append(Long.toHexString(crc.getValue())).append('\n');
         boolean good = Math.abs(y-81)<=20 && Math.abs(u-90)<=20 && Math.abs(v-240)<=20;
         out.append("Decoded YUV=").append(y).append(',').append(u).append(',').append(v)
             .append(" fixtureMatch=").append(good).append('\n');
         return good;
     }
 
-    private static int sample(Image.Plane p, int x, int y) {
-        ByteBuffer b = p.getBuffer();
-        long offset = (long)b.position() + (long)y * p.getRowStride() + (long)x * p.getPixelStride();
-        if (offset < b.position() || offset >= b.limit()) throw new IllegalArgumentException("plane bounds");
-        return b.get((int)offset) & 255;
-    }
 }
