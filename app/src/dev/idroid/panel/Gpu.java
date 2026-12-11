@@ -87,7 +87,7 @@ final class Gpu {
                 + "Backdrop compute workaround: " + (profile(c) != 6) + "\n"
                 + "Last successful driver: " + (selected.isEmpty() ? "unknown" : selected.get(0)) + "\n"
                 + "Real image requirements (next boot, Qualcomm): " + (profile(c) != 1) + "\n"
-                + "GPU command tracing: always enabled; per-draw detail: " + tracing(c) + "\n";
+                + "GPU timing and error logging: always enabled; per-draw detail: " + tracing(c) + "\n";
     }
     private static void logAttempt(File log, Context c, boolean turnip) throws IOException {
         try (FileOutputStream out = new FileOutputStream(log, true)) {
@@ -134,7 +134,7 @@ final class Gpu {
                 cmd.addAll(driver(c, turnip));
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
                 if (flags.isEmpty()) {
-                    cmd.add(tracing(c) ? "--trace-draws" : "--trace");
+                    cmd.add(tracing(c) ? "--trace-draws" : "--trace-timing");
                     if (profile(c) == 2) Collections.addAll(cmd, "--surface-ram", "0");
                 } else cmd.addAll(flags);
                 Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so", SOCKET);
