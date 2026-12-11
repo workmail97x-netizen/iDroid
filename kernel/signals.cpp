@@ -517,6 +517,16 @@ void crash_report(int sig, siginfo_t* si, ucontext_t* uc, const char* why) {
          (unsigned long long)m.regs[i], i + 1, (unsigned long long)m.regs[i + 1], i + 2,
          (unsigned long long)(i + 2 < 31 ? m.regs[i + 2] : 0), i + 3,
          (unsigned long long)(i + 3 < 31 ? m.regs[i + 3] : 0));
+  // Instruction words, not arbitrary guest data: useful when the fault is inside
+  // an Apple software decoder and the shared-cache symbol table is unavailable.
+  if (sig == SIGSEGV || sig == SIGBUS || sig == SIGILL) {
+    uint32_t words[5];
+    if (m.pc >= 8 && vm::range_in_guest(m.pc - 8, sizeof words)
+        && read_guest(m.pc - 8, words, sizeof words)) {
+      logf("  compat722: fault instructions pc-8..pc+8: %08x %08x [%08x] %08x %08x",
+           words[0], words[1], words[2], words[3], words[4]);
+    }
+  }
   log_guest_frames(m.regs[29]);
   log_crash_messages(m.pc, m.regs[30]);
 }
