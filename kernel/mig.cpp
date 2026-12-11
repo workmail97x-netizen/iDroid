@@ -450,8 +450,14 @@ uint64_t serve(trap::Ctx& c, Kobj kind, const Request& rq, uint8_t* out, uint32_
       // [parent port] size, offset, permission -> object_handle, size
       uint64_t size = arg<uint64_t>(rq, 0), offset = arg<uint64_t>(rq, 8);
       uint32_t perm = arg<uint32_t>(rq, 16), name = 0;
-      int kr = memobj::make_entry(&size, offset, perm, rq.nports ? rq.ports[0] : 0, &name);
+      const uint64_t requested = size;
+      const uint32_t parent = rq.nports ? rq.ports[0] : 0;
+      int kr = memobj::make_entry(&size, offset, perm, parent, &name);
+      // A successful reply must actually convey a send right.
+      if (!kr && !name) kr = 6; // KERN_RESOURCE_SHORTAGE
       if (kr) {
+        logf("ikernel: mach_make_memory_entry failed kr=%d size=%#llx offset=%#llx perm=%#x parent=%#x",
+             kr, (unsigned long long)requested, (unsigned long long)offset, perm, parent);
         n = r.simple(kr);
       } else {
         uint32_t disp = MACH_MSG_TYPE_MOVE_SEND;
