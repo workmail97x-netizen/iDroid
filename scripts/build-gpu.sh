@@ -40,10 +40,13 @@ build_lib() {
             --no-default-features --features reims-vgpu-c/vulkan --bin reims-vgpu-compile)
     mkdir -p "$DIST/lib" "$DIST/bin" "$DIST/include"
     cp "$RVG/target/$T/release/libreims_vgpu_c.so" "$DIST/lib/libreims_vgpu.so"
+    if [ -s "$REPO/build/native-media/libidroid_avc.so" ]; then
+        cp "$REPO/build/native-media/libidroid_avc.so" "$DIST/lib/"
+    fi
     cp "$RVG/target/$T/release/reims-vgpu-compile" "$DIST/bin/"
     cp "$RVG/crates/reims-vgpu-c/include/reims_vgpu.h" "$DIST/include/"
     "$CC_aarch64_linux_android" -std=c11 -Wall -Wextra -Werror -pedantic -I "$DIST/include" \
-        "$RVG/crates/reims-vgpu-c/tests/c/harness.c" -L "$DIST/lib" -lreims_vgpu \
+        "$RVG/crates/reims-vgpu-c/tests/c/harness.c" -L "$DIST/lib" -Wl,-rpath-link,"$DIST/lib" -lreims_vgpu \
         -Wl,-rpath,'$ORIGIN/../lib' -o "$DIST/bin/harness"
     echo "built $DIST"
 }
@@ -110,11 +113,14 @@ build_host() {
     local H=$GPU_OUT/host
     mkdir -p "$H/bin" "$H/lib"
     cp "$DIST/lib/libreims_vgpu.so" "$H/lib/"
+    if [ -s "$DIST/lib/libidroid_avc.so" ]; then
+        cp "$DIST/lib/libidroid_avc.so" "$H/lib/"
+    fi
     cp "$DIST/bin/reims-vgpu-compile" "$H/bin/"
     "$CXX_aarch64_linux_android" -std=c++17 -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter \
         -I "$DIST/include" -I "$RVG/crates/reims-vgpu-graphics/include" -I "$RVG/guest/kext/src" \
         -I "$REPO/kernel" "$REPO/gpu/host/gpu-host.cpp" -o "$H/bin/gpu-host" \
-        -L "$DIST/lib" -lreims_vgpu -lmediandk -lnativewindow -landroid -static-libstdc++ \
+        -L "$DIST/lib" -Wl,-rpath-link,"$DIST/lib" -lreims_vgpu -lmediandk -lnativewindow -landroid -static-libstdc++ \
         -Wl,-rpath,'$ORIGIN/../lib:$ORIGIN'
     echo "built $H/bin/gpu-host"
 }
@@ -124,7 +130,7 @@ build_record() {
     mkdir -p "$H/bin"
     "$CC_aarch64_linux_android" -std=c11 -O2 -Wall -Wextra -Werror -I "$DIST/include" \
         -I "$RVG/crates/reims-vgpu-graphics/include" "$REPO/gpu/record/record-device.c" \
-        -o "$H/bin/record-device" -L "$DIST/lib" -lreims_vgpu -Wl,-rpath,'$ORIGIN/../lib'
+        -o "$H/bin/record-device" -L "$DIST/lib" -Wl,-rpath-link,"$DIST/lib" -lreims_vgpu -Wl,-rpath,'$ORIGIN/../lib'
     echo "built $H/bin/record-device"
 }
 
