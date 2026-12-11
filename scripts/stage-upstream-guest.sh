@@ -15,8 +15,16 @@ for name in reims-vgpu metal2vulkan; do
 done
 diff -u <(git show "$UPSTREAM:scripts/build-gpu.sh" | sed -n '/^build_bundle() {/,/^build_host() {/p') <(sed -n '/^build_bundle() {/,/^build_host() {/p' scripts/build-gpu.sh)
 mkdir -p build/upstream-guest
-curl -fsSL --retry 4 https://api.github.com/repos/tiann/iDroid/releases/tags/v0.3 > build/upstream-guest/release.json
-python3 - <<'PY'
+# Pin the exact digest verified in the successful RC2 build (run 48815803107).
+# An authenticated metadata request avoids the anonymous API's shared rate limit.
+EXPECTED_SHA=e8e0abcc40bfe0822dad0cde993fae8ec86a0676eb906d167b61eb92451100e8
+APK=build/upstream-guest/official.apk
+if ! printf '%s  %s\n' "$EXPECTED_SHA" "$APK" | sha256sum --check --status; then
+  rm -f "$APK"
+  headers=(-H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+  if [[ -n "${GH_TOKEN:-}" ]]; then headers+=(-H "Authorization: Bearer $GH_TOKEN"); fi
+  curl -fsSL --retry 4 --retry-all-errors --retry-max-time 90 --connect-timeout 15 --max-time 60 "${headers[@]}" https://api.github.com/repos/tiann/iDroid/releases/tags/v0.3 > build/upstream-guest/release.json
+  python3 - <<'PY'
 import json, pathlib, re, subprocess, hashlib
 from urllib.parse import urlparse
 root = pathlib.Path("build/upstream-guest")
@@ -27,13 +35,17 @@ assert len(assets) == 1, "Expected exactly one official v0.3 APK"
 asset = assets[0]
 url = asset["browser_download_url"]
 assert urlparse(url).netloc == "github.com" and urlparse(url).path.startswith("/tiann/iDroid/releases/download/v0.3/")
-apk = root/"official.apk"
-subprocess.run(["curl","-fL","--retry","4",url,"-o",str(apk)],check=True)
 digest = asset.get("digest")
-assert digest and re.fullmatch(r"sha256:[0-9a-f]{64}",digest), "Missing official SHA256 digest"
+assert digest == "sha256:e8e0abcc40bfe0822dad0cde993fae8ec86a0676eb906d167b61eb92451100e8", "Official digest changed"
+apk = root/"official.apk"
+subprocess.run(["curl","-fL","--retry","4","--retry-all-errors","--retry-max-time","120","--connect-timeout","15","--max-time","90",url,"-o",str(apk)],check=True)
 assert "sha256:"+hashlib.sha256(apk.read_bytes()).hexdigest() == digest
 print("Verified official release digest:",digest)
 PY
+else
+  echo "Using digest-verified cached upstream APK"
+fi
+printf '%s  %s\n' "$EXPECTED_SHA" "$APK" | sha256sum --check
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify build/upstream-guest/official.apk
 python3 - <<'PY'
 import pathlib, zipfile, re
