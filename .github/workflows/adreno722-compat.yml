@@ -75,6 +75,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Verify AVC fixture and NV12 conversion
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, pathlib, re
+          source = pathlib.Path('app/src/dev/idroid/panel/MediaDecodeProbe.java').read_text()
+          parts = [base64.b64decode(re.search(r'byte\[\] '+name+r' = bytes\("([^"]+)"\);', source).group(1), validate=True) for name in ('SPS','PPS','IDR')]
+          assert hashlib.sha256(b''.join(parts)).hexdigest() == '8e5070722d72a3e60ea46bbb0e7406554e5f1a9745a372267d6361c8768c4ac5'
+          print('Verified independently decoded 320x240 AVC fixture')
+          PY
+          mkdir -p /tmp/media-regression
+          javac --release 8 -d /tmp/media-regression app/src/dev/idroid/panel/MediaPlanes.java tests/host/MediaPlanesTest.java
+          java -cp /tmp/media-regression dev.idroid.panel.MediaPlanesTest
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@v4
       - uses: actions/setup-go@v6
@@ -131,7 +145,7 @@ jobs:
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
           grep -Fq "Stable (Qualcomm, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
-          VERSION_NAME=1.0-rc2 VERSION_CODE=13 scripts/build-apk.sh
+          VERSION_NAME=1.0-rc3 VERSION_CODE=14 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
@@ -146,11 +160,11 @@ jobs:
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v1.0-rc2.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v1.0-rc3.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-V1.0-RC2
-          path: build/apk/VulkanBridge722-v1.0-rc2.apk
+          name: Vulkan-Bridge-722-V1.0-RC3
+          path: build/apk/VulkanBridge722-v1.0-rc3.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
