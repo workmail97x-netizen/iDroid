@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Native media bridge
+on:
+  push:
+    branches: [honor-722-media-bridge]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-media-bridge-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test native frame copy and guest surface landing
+        run: |
+          set -euxo pipefail
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/host/native_nv12.cpp -o /tmp/native-nv12
+          /tmp/native-nv12
+          c++ -std=c++17 -g -fsanitize=address,undefined -fno-omit-frame-pointer tests/host/native_nv12.cpp -o /tmp/native-nv12-sanitized
+          /tmp/native-nv12-sanitized
+      - uses: android-actions/setup-android@v4
+      - name: Compile ARM64 native streaming AVC library
+        run: |
+          set -euxo pipefail
+          sdkmanager --install "ndk;29.0.14206865"
+          NDK="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p build/native-media
+          "$NDK/aarch64-linux-android26-clang++" -std=c++17 -O2 -g -Wall -Wextra -Werror -fPIC -shared \
+            gpu/media/avc_decoder.cpp -o build/native-media/libidroid_avc.so -Wl,--no-undefined -lmediandk -landroid -static-libstdc++
+          "$NDK/llvm-readelf" -h build/native-media/libidroid_avc.so
+          "$NDK/llvm-nm" -D --defined-only build/native-media/libidroid_avc.so | grep idroid_avc_open
+          "$NDK/llvm-nm" -D --defined-only build/native-media/libidroid_avc.so | grep idroid_avc_receive
+      - uses: actions/upload-artifact@v5
+        with:
+          name: native-media-bridge-development-library
+          path: |
+            build/native-media/libidroid_avc.so
+            gpu/media/avc_decoder.h
+          if-no-files-found: error
