@@ -1212,16 +1212,30 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       if (a[2] == 11 && a[1]) {
         uint64_t lo = a[0], hi = a[0] + a[1];
         if (!vm::range_in_guest(lo, a[1])) return Sys::fail(d::EINVAL_);
+        // Guest pointers are not kernel pointers. MADV_DONTNEED can succeed
+        // even on inaccessible mappings, and direct loads/stores then kill
+        // ikernel (observed in WebKit WebContent). Use fault-contained copyout.
+        // It also zeros shared/file mappings rather than reloading file bytes.
         memobj::prepare_write(lo, a[1]);
-        uint64_t plo = (lo + 4095) & ~4095ull, phi = hi & ~4095ull;
-        if (plo < phi) {
-          if (madvise(reinterpret_cast<void*>(plo), phi - plo, MADV_DONTNEED) != 0 ||
-              *reinterpret_cast<volatile uint8_t*>(plo) != 0)
-            memset(reinterpret_cast<void*>(plo), 0, phi - plo);
-          memset(reinterpret_cast<void*>(lo), 0, plo - lo);
-          memset(reinterpret_cast<void*>(phi), 0, hi - phi);
-        } else {
-          memset(reinterpret_cast<void*>(lo), 0, a[1]);
+        static const uint8_t zeros[64 * 1024] = {};
+        uint64_t at = lo;
+        while (at < hi) {
+          size_t count = static_cast<size_t>(std::min<uint64_t>(hi - at, sizeof zeros));
+          iovec local{const_cast<uint8_t*>(zeros), count};
+          iovec remote{reinterpret_cast<void*>(at), count};
+          ssize_t wrote;
+          do {
+            wrote = process_vm_writev(getpid(), &local, 1, &remote, 1, 0);
+          } while (wrote < 0 && errno == EINTR);
+          if (wrote <= 0) {
+            // A concurrent unmap/protect is a guest syscall error, not a host crash.
+            static std::atomic<unsigned> reported{0};
+            if (reported.fetch_add(1, std::memory_order_relaxed) < 32)
+              logf("compat722: MADV_ZERO copyout refused addr=%#llx remaining=%llu errno=%d",
+                   (unsigned long long)at, (unsigned long long)(hi-at), errno);
+            return Sys::fail(d::EFAULT_);
+          }
+          at += static_cast<uint64_t>(wrote);
         }
       }
       // MADV_FREE (5), MADV_FREE_REUSABLE (7): the contents are not needed any more (how
