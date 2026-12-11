@@ -54,7 +54,7 @@ final class LogShare {
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
             text(out, "logging-policy.txt", "GPU errors and command timing are recorded by default; full command content is available in advanced tracing. Up to three recent 32 MiB GPU log segments are included per log. Older segments may have been rotated out. Android logcat is limited to messages available to this application. No logs are sent automatically.\n");
             logcat(out);
-            for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
+            for (String d : CRASH_DIRS) crashReports(out, new File(home, d), d);
         }
         return zip;
     }
@@ -143,11 +143,11 @@ final class LogShare {
     }
 
     /** The newest of iOS's crash reports in a directory. */
-    private static void crashReports(ZipOutputStream out, File dir) throws IOException {
+    private static void crashReports(ZipOutputStream out, File dir, String relative) throws IOException {
         File[] files = dir.listFiles(File::isFile);
         if (files == null || files.length == 0) return;
         Arrays.sort(files, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
-        String prefix = "crash/" + dir.getParentFile().getParentFile().getParentFile().getName() + "/";  // mobile/, root/
+        String prefix = "crash/" + relative + "/";  // mobile/, root/
         for (int i = 0; i < Math.min(files.length, CRASH_REPORTS); i++)
             tail(out, prefix + files[i].getName(), files[i], CRASH_TAIL);
     }
