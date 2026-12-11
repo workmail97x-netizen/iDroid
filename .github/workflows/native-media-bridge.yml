@@ -34,10 +34,37 @@ jobs:
           "$NDK/llvm-readelf" -h build/native-media/libidroid_avc.so
           "$NDK/llvm-nm" -D --defined-only build/native-media/libidroid_avc.so | grep idroid_avc_open
           "$NDK/llvm-nm" -D --defined-only build/native-media/libidroid_avc.so | grep idroid_avc_receive
+      - name: Build Android host with actual AVC backend
+        run: |
+          set -euxo pipefail
+          export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          # Only the two pinned Rust trees are needed; no Mesa/Turnip build.
+          mkdir -p work/src
+          for project in reims-vgpu metal2vulkan; do
+            rev=$(grep -oE "$project https://[^ ]+ [a-f0-9]{40}" scripts/gpu-sources.sh | awk '{print $3}')
+            test "${#rev}" = 40
+            git init "work/src/$project"
+            git -C "work/src/$project" fetch --depth 1 "https://github.com/steelbrain/$project.git" "$rev"
+            git -C "work/src/$project" checkout --detach FETCH_HEAD
+            git -C "work/src/$project" apply --whitespace=nowarn "$PWD/gpu/patches/$project.patch"
+          done
+          python3 scripts/install-native-media-arm.py
+          python3 scripts/patch-compat-heap.py
+          python3 scripts/patch-compat-blend-diagnostics.py
+          python3 scripts/patch-compat-xr-multiply.py
+          python3 scripts/patch-compat-xr-transition.py
+          python3 scripts/patch-compat-xr-screen.py
+          python3 scripts/patch-compat-xr-porter-duff.py
+          (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
+          export RUSTFLAGS="-L native=$PWD/build/native-media"
+          bash scripts/build-gpu.sh lib
+          test -s build/gpu/dist/lib/libreims_vgpu.so
+          "$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d build/gpu/dist/lib/libreims_vgpu.so | grep libidroid_avc.so
       - uses: actions/upload-artifact@v5
         with:
           name: native-media-bridge-development-library
           path: |
             build/native-media/libidroid_avc.so
             gpu/media/avc_decoder.h
+            build/gpu/dist/lib/libreims_vgpu.so
           if-no-files-found: error
