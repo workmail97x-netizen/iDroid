@@ -22,6 +22,7 @@
 #include <ctime>
 #include <utility>
 
+#include "guest_zero.h"
 #include "hostlink.h"
 #include "iokit.h"
 #include "darwin.h"
@@ -1211,32 +1212,21 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       // on it). Whole host pages inside the range are dropped (anonymous private memory
       // comes back zero); the rest is cleared by hand.
       if (a[2] == 11 && a[1]) {
-        uint64_t lo = a[0], hi = a[0] + a[1];
+        uint64_t lo = a[0];
         if (!vm::range_in_guest(lo, a[1])) return Sys::fail(d::EINVAL_);
         // Guest pointers are not kernel pointers. MADV_DONTNEED can succeed
         // even on inaccessible mappings, and direct loads/stores then kill
         // ikernel (observed in WebKit WebContent). Use fault-contained copyout.
         // It also zeros shared/file mappings rather than reloading file bytes.
         memobj::prepare_write(lo, a[1]);
-        static const uint8_t zeros[64 * 1024] = {};
-        uint64_t at = lo;
-        while (at < hi) {
-          size_t count = static_cast<size_t>(std::min<uint64_t>(hi - at, sizeof zeros));
-          iovec local{const_cast<uint8_t*>(zeros), count};
-          iovec remote{reinterpret_cast<void*>(at), count};
-          ssize_t wrote;
-          do {
-            wrote = process_vm_writev(getpid(), &local, 1, &remote, 1, 0);
-          } while (wrote < 0 && errno == EINTR);
-          if (wrote <= 0) {
-            // A concurrent unmap/protect is a guest syscall error, not a host crash.
-            static std::atomic<unsigned> reported{0};
-            if (reported.fetch_add(1, std::memory_order_relaxed) < 32)
-              logf("compat722: MADV_ZERO copyout refused addr=%#llx remaining=%llu errno=%d",
-                   (unsigned long long)at, (unsigned long long)(hi-at), errno);
-            return Sys::fail(d::EFAULT_);
-          }
-          at += static_cast<uint64_t>(wrote);
+        uint64_t completed = 0;
+        int error = guest_zero::range(lo, a[1], &completed);
+        if (error) {
+          static std::atomic<unsigned> reported{0};
+          if (reported.fetch_add(1, std::memory_order_relaxed) < 32)
+            logf("compat722: MADV_ZERO copyout refused addr=%#llx remaining=%llu errno=%d",
+                 (unsigned long long)(lo+completed), (unsigned long long)(a[1]-completed), error);
+          return Sys::fail(d::EFAULT_);
         }
       }
       // MADV_FREE (5), MADV_FREE_REUSABLE (7): the contents are not needed any more (how
