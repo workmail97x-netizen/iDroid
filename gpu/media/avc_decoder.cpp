@@ -6,6 +6,7 @@
 #include <media/NdkImageReader.h>
 #include <media/NdkImage.h>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <new>
 #include <vector>
@@ -56,7 +57,7 @@ extern "C" int idroid_avc_open(uint32_t w,uint32_t h,const uint8_t* sps,size_t s
     d->started=true;*out=d.release();return IDROID_MEDIA_OK;
 }
 static int submit(IdroidAvc* d,const uint8_t* data,size_t n,int64_t pts,bool eos) {
-    if(!d||d->fatal||d->input_eos||pts<0||(!eos&&(!data||!n||n>16u*1024*1024)))
+    if(!d||d->fatal||d->input_eos||pts<0||pts>std::numeric_limits<int64_t>::max()/1000||(!eos&&(!data||!n||n>16u*1024*1024)))
         return IDROID_MEDIA_BAD_ARGUMENT;
     ssize_t i=AMediaCodec_dequeueInputBuffer(d->codec,0);
     if(i==AMEDIACODEC_INFO_TRY_AGAIN_LATER)return IDROID_MEDIA_AGAIN;
@@ -88,6 +89,11 @@ static int acquire(IdroidAvc* d) {
             bool render=!(info.flags&AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)&&(!eos||info.size>0);
             // Keep presentation time separate from decode order. The surface
             // supplies nanoseconds; AMediaCodec's timestamp is microseconds.
+            if(render&&(info.presentationTimeUs<0||info.presentationTimeUs>std::numeric_limits<int64_t>::max()/1000)) {
+                d->fatal=true;
+                AMediaCodec_releaseOutputBuffer(d->codec,i,false);
+                return IDROID_MEDIA_CODEC_ERROR;
+            }
             media_status_t s=render?AMediaCodec_releaseOutputBufferAtTime(d->codec,i,info.presentationTimeUs*1000):
                                     AMediaCodec_releaseOutputBuffer(d->codec,i,false);
             if(s!=AMEDIA_OK){d->fatal=true;return IDROID_MEDIA_CODEC_ERROR;}
