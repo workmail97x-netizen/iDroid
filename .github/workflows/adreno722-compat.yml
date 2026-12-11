@@ -16,7 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Integrate upstream rendering, scheduling, and widget fixes
-        run: bash scripts/compat-v08-backports.sh
+        run: |
+          bash scripts/compat-v08-backports.sh
+          python3 scripts/compat-v10-system.py
       - name: Fetch pinned Metal2Vulkan and apply upstream compatibility patch
         shell: bash
         run: |
@@ -62,7 +64,9 @@ jobs:
         with:
           fetch-depth: 0
       - name: Integrate identical upstream host fixes
-        run: bash scripts/compat-v08-backports.sh
+        run: |
+          bash scripts/compat-v08-backports.sh
+          python3 scripts/compat-v10-system.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -123,7 +127,7 @@ jobs:
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
           grep -Fq "Stable (Qualcomm, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
-          VERSION_NAME=0.9-integrated VERSION_CODE=11 scripts/build-apk.sh
+          VERSION_NAME=1.0-rc1 VERSION_CODE=12 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
@@ -138,11 +142,11 @@ jobs:
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v0.9.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v1.0-rc1.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-Integrated-V0.9
-          path: build/apk/VulkanBridge722-v0.9.apk
+          name: Vulkan-Bridge-722-V1.0-RC1
+          path: build/apk/VulkanBridge722-v1.0-rc1.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
