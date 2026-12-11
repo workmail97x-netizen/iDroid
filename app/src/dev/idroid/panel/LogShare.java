@@ -33,6 +33,7 @@ final class LogShare {
     private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args", "gpu-driver"};
     private static final String[] CRASH_DIRS = {
         "root/private/var/mobile/Library/Logs/CrashReporter", "root/private/var/root/Library/Logs/CrashReporter",
+        "root/Library/Logs/CrashReporter", "root/private/var/logs/CrashReporter", "root/private/var/db/diagnostics/CrashReporter",
     };
 
     private LogShare() {}
@@ -51,7 +52,7 @@ final class LogShare {
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c) + "\n" + listing(home));
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
-            text(out, "logging-policy.txt", "GPU command tracing is enabled by default. Up to three recent 32 MiB GPU log segments are included per log. Older segments may have been rotated out. Android logcat is limited to messages available to this application. No logs are sent automatically.\n");
+            text(out, "logging-policy.txt", "GPU errors and command timing are recorded by default; full command content is available in advanced tracing. Up to three recent 32 MiB GPU log segments are included per log. Older segments may have been rotated out. Android logcat is limited to messages available to this application. No logs are sent automatically.\n");
             logcat(out);
             for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
         }
