@@ -48,7 +48,9 @@ final class Gpu {
         "Performance (Qualcomm, maximum refresh)",
         "Turnip (experimental, 60 Hz)",
         "Qualcomm compute blur (experimental, 60 Hz)",
-        "Qualcomm backdrop compute (experimental, 60 Hz)"
+        "Qualcomm backdrop compute (experimental, 60 Hz)",
+        "Qualcomm balanced (45 Hz)",
+        "Qualcomm low load (30 Hz)"
     };
     static int profile(Context c) {
         return Math.max(0, Math.min(PROFILE_LABELS.length - 1,
@@ -71,7 +73,10 @@ final class Gpu {
         return c.getSharedPreferences("gpu-stability", 0).getBoolean("trace", false);
     }
     static int refresh(Context c, int requested) {
-        return profile(c) == 3 ? requested : Math.min(60, requested);
+        int mode = profile(c);
+        if (mode == 7) return Math.min(45, requested);
+        if (mode == 8) return Math.min(30, requested);
+        return mode == 3 ? requested : Math.min(60, requested);
     }
     static void setProfile(Context c, int value) {
         c.getSharedPreferences("gpu-stability", 0).edit().putInt("profile", value).apply();
