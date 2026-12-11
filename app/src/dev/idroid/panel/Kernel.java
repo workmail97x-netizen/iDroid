@@ -113,9 +113,12 @@ final class Kernel {
      * ended in HOST_EXIT_MS is killed. Not on the main thread: boot's callers run it on their own.
      */
     private static void killAll() {
+        long began = android.os.SystemClock.uptimeMillis();
         File[] entries = new File("/proc").listFiles();
         if (entries == null) return;
         int self = android.os.Process.myPid();
+        int uid = android.os.Process.myUid();
+        int mine = 0;
         java.util.List<Integer> hosts = new java.util.ArrayList<>();
         for (File e : entries) {
             int pid;
@@ -125,6 +128,10 @@ final class Kernel {
                 continue;
             }
             if (pid == self) continue;
+            try {
+                if (Os.stat(e.getPath()).st_uid != uid) continue;
+            } catch (ErrnoException x) { continue; }
+            ++mine;
             try {
                 String exe = Os.readlink("/proc/" + pid + "/exe");
                 if (exe.endsWith("/libikernel.so")) {
@@ -139,6 +146,7 @@ final class Kernel {
                 // not ours, or gone
             }
         }
+        Log.i(TAG, "killAll: " + entries.length + " entries, " + mine + " ours, " + (android.os.SystemClock.uptimeMillis() - began) + " ms");
         for (int pid : hosts) {
             try {
                 Os.kill(pid, android.system.OsConstants.SIGTERM);
