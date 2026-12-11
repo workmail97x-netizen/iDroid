@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-name: Adreno 722 compatibility
+name: Integrated native media APK
 on:
   push:
-    branches: [honor-722-compat]
+    branches: [honor-722-media-bridge]
   workflow_dispatch:
 permissions:
   contents: read
@@ -143,7 +143,17 @@ jobs:
           (cd work/src/reims-vgpu && rustup target add aarch64-linux-android)
           python3 scripts/patch-compat-iosurface.py
           python3 scripts/patch-compat-timing.py
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/host/native_nv12.cpp -o /tmp/native-nv12
+          /tmp/native-nv12
+          NDK_BIN="$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p build/native-media
+          "$NDK_BIN/aarch64-linux-android26-clang++" -std=c++17 -O2 -g -Wall -Wextra -Werror -fPIC -shared \
+            gpu/media/avc_decoder.cpp -o build/native-media/libidroid_avc.so -Wl,--no-undefined -Wl,-soname,libidroid_avc.so -lmediandk -landroid -static-libstdc++
+          python3 scripts/install-native-media-arm.py
+          export RUSTFLAGS="-L native=$PWD/build/native-media"
           scripts/build-gpu.sh lib host driver
+          test -s build/gpu/host/lib/libidroid_avc.so
+          "$NDK_BIN/llvm-readelf" -d build/gpu/host/lib/libreims_vgpu.so | grep -F '[libidroid_avc.so]'
           bash scripts/stage-upstream-guest.sh
       - name: Build remaining components
         shell: bash
@@ -152,8 +162,15 @@ jobs:
           scripts/build.sh
           python3 scripts/prepare-compat-apk.py
           grep -Fq "Stable (Qualcomm, 60 Hz)" app/src/dev/idroid/panel/Gpu.java
-          VERSION_NAME=1.0-rc3 VERSION_CODE=14 scripts/build-apk.sh
+          VERSION_NAME=1.0-media-integrated VERSION_CODE=15 scripts/build-apk.sh
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libgpuhost.so
+          unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libidroid_avc.so
+          unzip -p build/apk/idroid.apk lib/arm64-v8a/libreims_vgpu.so > /tmp/apk-reims.so
+          unzip -p build/apk/idroid.apk lib/arm64-v8a/libidroid_avc.so > /tmp/apk-avc.so
+          NDK_BIN="$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$NDK_BIN/llvm-readelf" -d /tmp/apk-reims.so | grep -F '[libidroid_avc.so]'
+          "$NDK_BIN/llvm-readelf" -d /tmp/apk-avc.so | grep -F '[libidroid_avc.so]'
+          "$NDK_BIN/llvm-nm" -D --defined-only /tmp/apk-avc.so | grep idroid_avc_receive
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libvulkan_freedreno.so
           unzip -l build/apk/idroid.apk | grep -F lib/arm64-v8a/libfwprep.so
       - name: Verify full APK and upload
@@ -167,11 +184,11 @@ jobs:
           unzip -l build/apk/idroid.apk | grep -F assets/audio/iDroidAudio.driver/iDroidAudio
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-installd
           unzip -l build/apk/idroid.apk | grep -F assets/daemons/idroid-dns
-          cp build/apk/idroid.apk build/apk/VulkanBridge722-v1.0-rc3.apk
+          cp build/apk/idroid.apk build/apk/VulkanBridge722-v1.0-media-integrated.apk
       - uses: actions/upload-artifact@v5
         with:
-          name: Vulkan-Bridge-722-V1.0-RC3
-          path: build/apk/VulkanBridge722-v1.0-rc3.apk
+          name: Vulkan-Bridge-722-V1.0-Media-Integrated
+          path: build/apk/VulkanBridge722-v1.0-media-integrated.apk
           if-no-files-found: error
       - name: Upload build logs
         if: always()
