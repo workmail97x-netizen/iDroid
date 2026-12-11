@@ -327,7 +327,15 @@ ThreadHost* current_thread() {
 void log_guest_frames(uint64_t fp) {
   // Frame-pointer walk through guest frames.
   for (int i = 0; i < 32 && vm::in_guest(fp) && (fp & 7) == 0; ++i) {
-    uint64_t next = reinterpret_cast<uint64_t*>(fp)[0], ret = reinterpret_cast<uint64_t*>(fp)[1];
+    uint64_t frame[2];
+    if (!vm::range_in_guest(fp, sizeof frame)) break;
+    iovec local = {frame, sizeof frame}, remote = {reinterpret_cast<void*>(fp), sizeof frame};
+    if (process_vm_readv(static_cast<pid_t>(syscall(SYS_getpid)), &local, 1, &remote, 1, 0)
+        != static_cast<ssize_t>(sizeof frame)) {
+      logf("  guest frame walk ended: unreadable frame %#llx", (unsigned long long)fp);
+      break;
+    }
+    uint64_t next = frame[0], ret = frame[1];
     logf("  frame %2d %#llx", i, (unsigned long long)(ret & 0x0000007FFFFFFFFFull));
     if (next <= fp) break;
     fp = next;
@@ -368,7 +376,7 @@ void read_guest_string(uint64_t addr, char* out, size_t cap) {
 // a message, a signature, a backtrace and a second message), where abort(), assertions,
 // the Swift runtime, libdispatch and others put the reason before they stop the process.
 // On a phone the reason is in the crash log; here it is logged with the fault.
-void log_crash_messages() {
+void log_crash_messages(uint64_t pc, uint64_t lr) {
   const uint64_t base = loader::g_cache.base;
   uint32_t images[2];  // imagesOffset, imagesCount
   if (!base || !read_guest(base + 0x1c0, images, sizeof images) || images[1] > 20000) return;
@@ -386,6 +394,25 @@ void log_crash_messages() {
       memcpy(&len, cmds + at + 4, 4);
       if (len < 8 || len > size - at) break;
       if (cmd == 0x19 && len >= 72) {  // LC_SEGMENT_64, its sections after 72 bytes, 80 each
+        // Name the executable cache image containing the fault or return address.
+        uint64_t segment_addr, segment_size;
+        uint32_t initprot;
+        memcpy(&segment_addr, cmds + at + 24, 8);
+        memcpy(&segment_size, cmds + at + 32, 8);
+        memcpy(&initprot, cmds + at + 60, 4);
+        if (initprot & 4) {
+          const uint64_t addresses[] = {pc, lr & 0x0000007FFFFFFFFFull};
+          const char* const labels[] = {"pc", "lr"};
+          for (int a = 0; a < 2; ++a) {
+            if (addresses[a] >= segment_addr && addresses[a] - segment_addr < segment_size) {
+              char path[512];
+              read_guest_string(base + info.path_offset, path, sizeof path);
+              logf("  compat722: crash %s image=%s segment_offset=%#llx image_base=%#llx",
+                   labels[a], path, (unsigned long long)(addresses[a] - segment_addr),
+                   (unsigned long long)info.address);
+            }
+          }
+        }
         uint32_t nsects;
         memcpy(&nsects, cmds + at + 64, 4);
         for (uint32_t n = 0; n < nsects && 72 + (n + 1) * 80ull <= len; ++n) {
@@ -486,7 +513,7 @@ void crash_report(int sig, siginfo_t* si, ucontext_t* uc, const char* why) {
          (unsigned long long)(i + 2 < 31 ? m.regs[i + 2] : 0), i + 3,
          (unsigned long long)(i + 3 < 31 ? m.regs[i + 3] : 0));
   log_guest_frames(m.regs[29]);
-  log_crash_messages();
+  log_crash_messages(m.pc, m.regs[30]);
 }
 
 // Apple implementation-defined system registers some cache code touches; emulated
