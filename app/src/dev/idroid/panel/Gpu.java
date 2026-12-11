@@ -60,7 +60,8 @@ final class Gpu {
         "Normal GPU rendering",
         "Video compatibility (no GPU for videocodecd)",
         "WebKit compatibility (no GPU for WebKit.GPU)",
-        "Combined compatibility (experimental)"
+        "Combined compatibility (experimental)",
+        "Native H.264 Baseline bridge (experimental)"
     };
     static int webMode(Context c) {
         return Math.max(0, Math.min(WEB_LABELS.length - 1,
@@ -137,6 +138,7 @@ final class Gpu {
                 List<String> cmd = new ArrayList<>();
                 cmd.add(host.getPath());
                 cmd.addAll(driver(c, turnip));
+                if (webMode(c) == 4) Collections.addAll(cmd, "--env", "IDROID_ENABLE_BASELINE_VT=1");
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
                 if (flags.isEmpty()) {
                     cmd.add(tracing(c) ? "--trace-draws" : "--trace-timing");
