@@ -122,7 +122,14 @@ jobs:
       - name: Test firmware job migration
         working-directory: tools/fwprep
         run: go test ./...
+      - name: Cache verified upstream guest APK
+        uses: actions/cache@v4
+        with:
+          path: build/upstream-guest/official.apk
+          key: upstream-v03-e8e0abcc40bfe0822dad0cde993fae8ec86a0676eb906d167b61eb92451100e8
       - name: Build pinned GPU stack
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euxo pipefail
