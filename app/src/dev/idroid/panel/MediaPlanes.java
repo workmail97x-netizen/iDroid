@@ -12,6 +12,7 @@ final class MediaPlanes {
                        ByteBuffer[] planes, int[] rows, int[] pixels) {
         if (width <= 0 || height <= 0 || left < 0 || top < 0 ||
             ((width | height | left | top) & 1) != 0 ||
+            (long)left + width > Integer.MAX_VALUE || (long)top + height > Integer.MAX_VALUE ||
             planes.length != 3 || rows.length != 3 || pixels.length != 3)
             throw new IllegalArgumentException("YUV420 geometry");
         long luma = (long) width * height;
