@@ -68,10 +68,10 @@ public final class MainActivity extends Activity {
         shape.setCornerRadius(dp(4));
         shape.setStroke(dp(1), 0x55000000);
         bar.setBackground(shape);
-        handle.addView(bar, new android.widget.FrameLayout.LayoutParams(dp(96), dp(5), android.view.Gravity.CENTER));
+        handle.addView(bar, new android.widget.FrameLayout.LayoutParams(dp(76), dp(3), android.view.Gravity.CENTER));
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
-                dp(170), dp(34), android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
-        lp.bottomMargin = dp(30);
+                dp(122), dp(20), android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = dp(4);
         root.addView(handle, lp);
         handle.setOnClickListener(v -> panel.guestHomeFlick());
         handle.setOnTouchListener(new android.view.View.OnTouchListener() {
@@ -106,7 +106,7 @@ public final class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets mandatory = insets.getMandatorySystemGestureInsets();
-                int margin = Math.max(dp(30), mandatory.bottom + dp(4));
+                int margin = Math.max(dp(4), mandatory.bottom);
                 if (lp.bottomMargin != margin) {
                     lp.bottomMargin = margin;
                     handle.setLayoutParams(lp);
