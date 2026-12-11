@@ -20,5 +20,15 @@ int main(){
     assert(out==before);
     size_t bytes=0;assert(frame_bytes(1920,1080,bytes)&&bytes==3110400);
     assert(!frame_bytes(0,1080,bytes)&&!frame_bytes(1921,1080,bytes));
-    puts("native NV12 crop, stride, bounds PASS");
+    std::array<uint8_t,24> guest;guest.fill(0xa5);
+    assert(land_nv12(out.data(),out.size(),2,2,guest.data(),guest.size(),{1,5},{16,6}));
+    for(size_t i=0;i<guest.size();++i) {
+        uint8_t v=i==1?1:i==2?2:i==6?3:i==7?4:i==16?5:i==17?6:0xa5;
+        assert(guest[i]==v);
+    }
+    auto saved=guest;
+    assert(!land_nv12(out.data(),out.size(),2,2,guest.data(),guest.size(),{1,5},{6,6}));
+    assert(!land_nv12(out.data(),out.size(),2,2,guest.data(),guest.size(),{1,5},{23,6}));
+    assert(guest==saved);
+    puts("native NV12 crop, stride, bounds and guest landing PASS");
 }
