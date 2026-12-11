@@ -53,6 +53,11 @@ if [ -f build/gpu/host/bin/gpu-host ] && [ -d build/gpu/bundle/reims-graphics.bu
   cp -R build/gpu/bundle/reims-graphics.bundle "$O/assets/gpu/"
   (cd "$O" && zip -q -r base.apk lib/arm64-v8a/libgpuhost.so lib/arm64-v8a/libreims_vgpu.so \
     lib/arm64-v8a/libreims_vgpu_compile.so assets/gpu)
+  # The native media arm is a DT_NEEDED dependency of the integrated reims library.
+  if [ -s build/gpu/host/lib/libidroid_avc.so ]; then
+    "$STRIP" -o "$O/lib/arm64-v8a/libidroid_avc.so" build/gpu/host/lib/libidroid_avc.so
+    (cd "$O" && zip -q base.apk lib/arm64-v8a/libidroid_avc.so)
+  fi
   # Turnip and what loads it (scripts/build-gpu.sh driver), which the host takes where the
   # device's own driver is below the floor (app/src/.../Gpu.java), with their licenses.
   if [ -f build/gpu/driver/libvulkan_freedreno.so ]; then
